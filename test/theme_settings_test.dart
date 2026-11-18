@@ -68,10 +68,40 @@ void main() {
 
   group('AppTheme', () {
     test('the palette moves the scheme', () {
-      final ember = AppTheme.light().colorScheme.primary;
+      final parchment = AppTheme.light().colorScheme.primary;
       final tide = AppTheme.light(palette: AppPalette.tide).colorScheme.primary;
 
-      expect(tide, isNot(ember));
+      expect(tide, isNot(parchment));
+    });
+
+    test('Day uses cream and ink, with readable Parchment orange controls', () {
+      const cream = Color(0xFFF3EEE3);
+      const ink = Color(0xFF111111);
+      const orange = Color(0xFFD9541E);
+      final day = AppTheme.light();
+      final scheme = day.colorScheme;
+      final button = day.filledButtonTheme.style!;
+
+      expect(day.scaffoldBackgroundColor, cream);
+      expect(scheme.onSurface, ink);
+      expect(day.navigationBarTheme.indicatorColor, orange);
+      expect(day.navigationRailTheme.indicatorColor, orange);
+      expect(button.backgroundColor!.resolve({}), orange);
+      expect(button.foregroundColor!.resolve({}), ink);
+      expect(
+        (orange.computeLuminance() + .05) / (ink.computeLuminance() + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        (scheme.surfaceContainerHighest.computeLuminance() + .05) /
+            (scheme.primary.computeLuminance() + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+
+      final tide = AppTheme.light(palette: AppPalette.tide);
+      expect(tide.scaffoldBackgroundColor, cream);
+      expect(tide.navigationBarTheme.indicatorColor, isNull);
+      expect(AppTheme.dark().navigationBarTheme.indicatorColor, isNull);
     });
 
     test('true black moves the surface family and nothing else', () {

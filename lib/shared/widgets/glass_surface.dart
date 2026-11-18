@@ -19,21 +19,18 @@ class GlassBackdrop extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: cs.surface,
-          gradient: black
+          gradient: black || !dark
               ? null
               : LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  // By day the wash ends on the page's own tone rather than
-                  // the lighter card tone, so the lower half of a screen does
-                  // not brighten back towards the glare.
                   colors: [
                     cs.surface,
                     Color.alphaBlend(
-                      cs.primary.withValues(alpha: dark ? 0.055 : 0.035),
+                      cs.primary.withValues(alpha: 0.055),
                       cs.surface,
                     ),
-                    dark ? cs.surfaceContainerLow : cs.surface,
+                    cs.surfaceContainerLow,
                   ],
                 ),
         ),
@@ -156,7 +153,9 @@ class GlassCard extends StatelessWidget {
                 foregroundPainter: _GlassEdge(
                   shape: edge,
                   top: Colors.white.withValues(alpha: dark ? 0.16 : 0.70),
-                  bottom: cs.outlineVariant.withValues(alpha: dark ? 0.30 : 0.55),
+                  bottom: cs.outlineVariant.withValues(
+                    alpha: dark ? 0.30 : 0.55,
+                  ),
                 ),
                 child: Material(type: MaterialType.transparency, child: child),
               ),

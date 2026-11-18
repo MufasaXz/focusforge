@@ -6,10 +6,14 @@ import 'typography.dart';
 
 /// The app's Material 3 theme.
 ///
-/// Accent palettes share neutral surfaces by day and charcoal at night.
+/// Accent palettes share cream surfaces by day and charcoal at night.
 /// Solid content surfaces and restrained floating glass share scheme roles.
 class AppTheme {
   const AppTheme._();
+
+  static const _cream = Color(0xFFF3EEE3);
+  static const _ink = Color(0xFF111111);
+  static const _deepOrange = Color(0xFFA23713);
 
   static ThemeData light({AppPalette palette = AppPalette.parchment}) =>
       _build(Brightness.light, palette, false);
@@ -24,13 +28,22 @@ class AppTheme {
     AppPalette palette,
     bool amoled,
   ) {
-    var cs = ColorScheme.fromSeed(
-      seedColor: palette.seedFor(brightness),
-      brightness: brightness,
-    );
-    cs = brightness == Brightness.dark
-        ? _studioSurfaces(cs)
-        : _daylightSurfaces(cs, palette.seedFor(brightness));
+    final day = brightness == Brightness.light;
+    final seed = palette.seedFor(brightness);
+    final burntOrange = day && palette == AppPalette.parchment ? seed : null;
+    var cs = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+    cs = day ? _daylightSurfaces(cs) : _studioSurfaces(cs);
+    if (burntOrange != null) {
+      // The deeper orange reaches 4.5:1 on the cream surfaces used for text.
+      // The reference orange has enough contrast with ink on opaque fills.
+      cs = cs.copyWith(
+        primary: _deepOrange,
+        primaryContainer: const Color(0xFFF8D9C6),
+        onPrimaryContainer: const Color(0xFF481C0D),
+        secondaryContainer: const Color(0xFFF4DEC9),
+        onSecondaryContainer: const Color(0xFF48271B),
+      );
+    }
     if (amoled && brightness == Brightness.dark) cs = _trueBlack(cs);
 
     return ThemeData(
@@ -50,7 +63,21 @@ class AppTheme {
         height: 80,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         backgroundColor: cs.surfaceContainer,
+        indicatorColor: burntOrange,
+        iconTheme: burntOrange == null
+            ? null
+            : WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? const IconThemeData(color: _ink)
+                    : null,
+              ),
         elevation: 0,
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        indicatorColor: burntOrange,
+        selectedIconTheme: burntOrange == null
+            ? null
+            : const IconThemeData(color: _ink),
       ),
 
       // Flat, hairline-ruled cards.
@@ -64,7 +91,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(Radii.card),
           side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.4)),
         ),
-        color: cs.surface,
+        color: day ? cs.surfaceContainerLow : cs.surface,
         surfaceTintColor: Colors.transparent,
       ),
 
@@ -122,6 +149,8 @@ class AppTheme {
       // SizedBox/Expanded around them, as PrimaryAction already does.
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: burntOrange,
+          foregroundColor: burntOrange == null ? null : _ink,
           minimumSize: const Size(64, 52),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(Radii.item),
@@ -246,32 +275,23 @@ class AppTheme {
     outlineVariant: const Color(0xFF423D36),
   );
 
-  /// Daylight surfaces: paper in daylight rather than a lit panel.
-  ///
-  /// The page sits a clear step below white and cards a step above it, so a
-  /// full screen of the app no longer glares, while a card still lifts off
-  /// the page by tone alone. Every surface takes the accent palette's hue at a
-  /// whisper of chroma: Parchment reads as warm stone, Tide as cool slate, and
-  /// the surfaces always belong to the accent on top of them. The chroma stays
-  /// low enough that no palette turns cream, pink or mint.
-  static ColorScheme _daylightSurfaces(ColorScheme cs, Color seed) {
-    final hue = mcu.Hct.fromInt(seed.toARGB32()).hue;
-    final paper = mcu.TonalPalette.of(hue, 2);
-    final ink = mcu.TonalPalette.of(hue, 5);
-    Color tone(mcu.TonalPalette palette, int t) => Color(palette.get(t));
-    return cs.copyWith(
-      surface: tone(paper, 92),
-      surfaceContainerLowest: tone(paper, 98),
-      surfaceContainerLow: tone(paper, 96),
-      surfaceContainer: tone(paper, 90),
-      surfaceContainerHigh: tone(paper, 88),
-      surfaceContainerHighest: tone(paper, 85),
-      onSurface: tone(ink, 14),
-      onSurfaceVariant: tone(ink, 38),
-      outline: tone(ink, 55),
-      outlineVariant: tone(ink, 82),
-    );
-  }
+  // Lighter creams lift cards and sheets. Deeper tones define controls and dividers.
+  static ColorScheme _daylightSurfaces(ColorScheme cs) => cs.copyWith(
+    surface: _cream,
+    surfaceDim: const Color(0xFFE3DACB),
+    surfaceBright: const Color(0xFFFFFCF5),
+    surfaceContainerLowest: const Color(0xFFFFFCF5),
+    surfaceContainerLow: const Color(0xFFFAF6ED),
+    surfaceContainer: const Color(0xFFEFE7D9),
+    surfaceContainerHigh: const Color(0xFFEAE1D2),
+    surfaceContainerHighest: const Color(0xFFE3DACB),
+    onSurface: _ink,
+    onSurfaceVariant: const Color(0xFF625649),
+    outline: const Color(0xFF817264),
+    outlineVariant: const Color(0xFFCFC1AD),
+    inverseSurface: _ink,
+    onInverseSurface: _cream,
+  );
 
   /// True black for OLED panels.
   ///

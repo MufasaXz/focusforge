@@ -943,11 +943,12 @@ class _ModePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final scheme =
-        (mode == ThemePreference.light
-                ? AppTheme.light(palette: palette)
-                : AppTheme.dark(palette: palette, amoled: true))
-            .colorScheme;
+    final previewTheme = mode == ThemePreference.light
+        ? AppTheme.light(palette: palette)
+        : AppTheme.dark(palette: palette, amoled: true);
+    final scheme = previewTheme.colorScheme;
+    final accent =
+        previewTheme.navigationBarTheme.indicatorColor ?? scheme.primary;
     const pad = Gap.sm;
     final innerRadius = Radii.concentric(radius, pad);
     final duration = MediaQuery.disableAnimationsOf(context)
@@ -1000,7 +1001,7 @@ class _ModePreview extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              _Dot(color: scheme.primary, size: 12),
+                              _Dot(color: accent, size: 12),
                               const SizedBox(width: 6),
                               _Bar(
                                 color: scheme.onSurface.withValues(alpha: .7),
