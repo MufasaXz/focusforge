@@ -2,10 +2,12 @@ package dev.focusforge.focusforge
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.core.view.WindowCompat
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import dev.focusforge.focusforge.assistant.PipNudges
 import dev.focusforge.focusforge.shield.AppBlockingService
 import dev.focusforge.focusforge.shield.FocusAccessibilityService
@@ -13,7 +15,7 @@ import dev.focusforge.focusforge.shield.ShieldBridge
 import dev.focusforge.focusforge.shield.ShieldEvents
 import dev.focusforge.focusforge.widgets.FocusLiveActivity
 import dev.focusforge.focusforge.widgets.FocusWidget
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -25,49 +27,28 @@ import io.flutter.plugin.common.MethodChannel
  * blocked app anyway — that intent is what turns a block screen into a
  * conversation about the rule rather than a dead end.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var bridge: ShieldBridge? = null
     private var export: DataExport? = null
+    private var pipChannel: MethodChannel? = null
+    private var privacyChannel: MethodChannel? = null
+    private var exportChannel: MethodChannel? = null
+    private var widgetsChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
-        // Establish the native window policy before Flutter draws. Flutter's
-        // SafeArea/MediaQuery insets keep controls clear of the system bars.
-        //
-        // Spelled out rather than delegated to WindowCompat.enableEdgeToEdge,
-        // which calls Window.setStatusBarColor and setNavigationBarColor with
-        // no version guard of its own. Both are deprecated and both are
-        // no-ops from Android 15, and Play Console reports an unguarded call
-        // against this app even when the call sits inside androidx — R8 moves
-        // the method body into one of our own classes, so it is our package
-        // name in the report. Everything below is a current API. The bar
-        // colours those two setters used to supply on Android 14 and older
-        // come from the window theme instead; see values/styles.xml.
-        WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        // Draw into the cutout rather than letting the system letterbox it
-        // away. ALWAYS from Android 11, where it covers the waterfall edges
-        // too; SHORT_EDGES before that, which is as far as Android 9 and 10
-        // go.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
+        // Draw into the waterfall edges on Android 11+; enableEdgeToEdge() sets
+        // SHORT_EDGES/DEFAULT on older levels and edge-to-edge system bar styles.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window?.attributes = window?.attributes?.apply {
                 layoutInDisplayCutoutMode =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        WindowManager.LayoutParams
-                            .LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    } else {
-                        WindowManager.LayoutParams
-                            .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
-        }
-
-        // Android 10 through 14 paint their own scrim behind a transparent
-        // bar unless told not to. The app's own surface already sits there,
-        // and a second translucent layer over it reads as a seam.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isStatusBarContrastEnforced = false
-            window.isNavigationBarContrastEnforced = false
         }
     }
 
@@ -79,10 +60,12 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
         ).also { it.attach() }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.focusforge/pip").setMethodCallHandler { call, result ->
+        pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.focusforge/pip").also { ch ->
+            ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "schedule" -> {
                     val items = call.argument<List<Map<String, Any?>>>("items")
+                    val sound = call.argument<Boolean>("sound") ?: true
                     val reminders = items.orEmpty().mapNotNull { item ->
                         val id = (item["id"] as? Number)?.toInt()
                         val at = (item["at"] as? Number)?.toLong()
@@ -95,7 +78,7 @@ class MainActivity : FlutterActivity() {
                             PipNudges.Reminder(id, at, title, body, stale)
                         }
                     }
-                    PipNudges.schedule(applicationContext, reminders)
+                    PipNudges.schedule(applicationContext, reminders, soundEnabled = sound)
                     result.success(null)
                 }
                 "clear" -> {
@@ -104,10 +87,12 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+            }
         }
 
         val saver = DataExport(this).also { export = it }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.focusforge/privacy").setMethodCallHandler { call, result ->
+        privacyChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.focusforge/privacy").also { ch ->
+            ch.setMethodCallHandler { call, result ->
             val stores = listOf("focusforge_shield", "pip_nudges", "focusforge_live_activity")
             when (call.method) {
                 "export" -> result.success(stores.associateWith { name ->
@@ -130,18 +115,22 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+            }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DataExport.CHANNEL).setMethodCallHandler { call, result ->
-            val name = call.argument<String>("name")
-            val json = call.argument<String>("json")
-            if (call.method == "save" && name != null && json != null) {
-                saver.save(name, json, result)
-            } else {
-                result.notImplemented()
+        exportChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DataExport.CHANNEL).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                val name = call.argument<String>("name")
+                val json = call.argument<String>("json")
+                if (call.method == "save" && name != null && json != null) {
+                    saver.save(name, json, result)
+                } else {
+                    result.notImplemented()
+                }
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "focusforge/widgets").setMethodCallHandler { call, result ->
+        widgetsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "focusforge/widgets").also { ch ->
+            ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "refresh" -> {
                     FocusWidget.refresh(applicationContext)
@@ -165,11 +154,17 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+            }
         }
 
         // The intent that started us may already carry a blocked package, so
         // record it before the first frame asks for it.
         ShieldBridge.recordLaunch(intent)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        tearDownBridgeAndChannels()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -186,6 +181,7 @@ class MainActivity : FlutterActivity() {
         AppBlockingService.activityVisible = true
         AppBlockingService.sync(applicationContext)
         // Includes returning from notification permission/settings changes.
+        FocusLiveActivity.clearCompletion(applicationContext)
         FocusWidget.refresh(applicationContext)
         FocusLiveActivity.refresh(applicationContext)
     }
@@ -207,11 +203,23 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
-    override fun onDestroy() {
-        bridge?.detach()
+    private fun tearDownBridgeAndChannels() {
+        runCatching { pipChannel?.setMethodCallHandler(null) }
+        pipChannel = null
+        runCatching { privacyChannel?.setMethodCallHandler(null) }
+        privacyChannel = null
+        runCatching { exportChannel?.setMethodCallHandler(null) }
+        exportChannel = null
+        runCatching { widgetsChannel?.setMethodCallHandler(null) }
+        widgetsChannel = null
+        runCatching { bridge?.detach() }
         bridge = null
-        export?.dispose()
+        runCatching { export?.dispose() }
         export = null
+    }
+
+    override fun onDestroy() {
+        tearDownBridgeAndChannels()
         super.onDestroy()
     }
 }

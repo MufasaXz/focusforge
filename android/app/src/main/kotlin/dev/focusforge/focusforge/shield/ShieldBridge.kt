@@ -111,8 +111,10 @@ class ShieldBridge(
     }
 
     fun detach() {
-        channel.setMethodCallHandler(null)
-        events.setStreamHandler(null)
+        main.removeCallbacksAndMessages(null)
+        runCatching { channel.setMethodCallHandler(null) }
+        runCatching { events.setStreamHandler(null) }
+        ShieldEvents.detach()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -243,7 +245,7 @@ class ShieldBridge(
         // `attach` drains anything the service reported while no engine was
         // listening, then switches to live delivery.
         ShieldEvents.attach { event ->
-            main.post { sink.success(event) }
+            main.post { runCatching { sink.success(event) } }
         }
     }
 
