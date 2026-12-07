@@ -347,4 +347,5 @@ class StoreKeys {
 
   /// Whether this device's week appears on the weekly board.
   static const boardOptIn = 'leaderboard.optIn';
+  static const ratePrompt = 'rate.prompt';
 }

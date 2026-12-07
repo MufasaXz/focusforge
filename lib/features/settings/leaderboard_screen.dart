@@ -37,6 +37,8 @@ class LeaderboardScreen extends ConsumerStatefulWidget {
 
 class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     with WidgetsBindingObserver {
+  Timer? _liveTick;
+
   @override
   void initState() {
     super.initState();
@@ -44,10 +46,18 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_refresh());
     });
+    if (ref.read(communityBoardEnabledProvider)) {
+      _liveTick = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) {
+          ref.read(boardClockProvider.notifier).state = DateTime.now();
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
+    _liveTick?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -59,6 +69,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
 
   Future<void> _refresh() async {
     if (ref.read(accountUidProvider) == null) return;
+    ref.read(boardClockProvider.notifier).state = DateTime.now();
     ref.invalidate(weekBoardProvider);
     try {
       await ref.read(leaderboardPublisherProvider)();
@@ -421,7 +432,7 @@ class _BoardRowTile extends StatelessWidget {
             // Narrow rows have no trailing column, so the hours get a line.
             if (compact)
               Text(
-                formatHoursShort(entry.hours),
+                formatHours(entry.hours),
                 style: theme.textTheme.bodySmall?.copyWith(color: muted),
               ),
             const SizedBox(height: Gap.sm),
@@ -453,7 +464,7 @@ class _BoardRowTile extends StatelessWidget {
       trailing: compact
           ? null
           : Text(
-              formatHoursShort(entry.hours),
+              formatHours(entry.hours),
               style: theme.textTheme.titleSmall?.copyWith(
                 color: cs.onSurface,
                 fontWeight: FontWeight.w700,
@@ -577,7 +588,7 @@ class _PodiumSeat extends StatelessWidget {
             ),
           ),
           Text(
-            formatHoursShort(entry.hours),
+            formatHours(entry.hours),
             style: tt.labelMedium?.copyWith(
               color: cs.onSurfaceVariant,
               fontWeight: FontWeight.w700,

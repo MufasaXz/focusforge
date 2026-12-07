@@ -261,6 +261,14 @@ void main() {
           StoreKeys.user: jsonEncode(account.toJson()),
           StoreKeys.boardOptIn: true,
           StoreKeys.dailyGoal: 480,
+          StoreKeys.subjects: jsonEncode([
+            const Subject(
+              id: 'math',
+              name: 'Mathematics',
+              icon: Icons.calculate_rounded,
+              color: Colors.blue,
+            ).toJson(),
+          ]),
           StoreKeys.planLibrary: jsonEncode({
             'version': 1,
             'plans': [
@@ -342,11 +350,9 @@ void main() {
     expect(board.current.single.avatarPhoto, photo);
 
     await auth.signOut();
-    await container
-        .read(userProvider.notifier)
-        .save(container.read(userProvider).copyWith(isAnonymous: true));
-    await container.pump();
+    await resetPersistedState(container, preserveSignedOutAccounts: true);
     expect(container.read(accountUidProvider), isNull);
+    expect(container.read(subjectsProvider), isEmpty);
     expect(board.current.single.minutes, 300);
     await auth.signInWithEmail('alex@example.com', 'password');
     await Future<void>.delayed(Duration.zero);
@@ -358,6 +364,14 @@ void main() {
     expect(container.read(boardOptInProvider), isTrue);
     expect(container.read(myRankProvider)?.isMe, isTrue);
     expect(container.read(planLibraryProvider).plans.single.id, 'exam-plan');
+    expect(container.read(subjectsProvider).single.name, 'Mathematics');
+    expect(
+      container
+          .read(achievementsProvider)
+          .where((a) => a.unlocked)
+          .map((a) => a.id),
+      contains('first_focus'),
+    );
     expect(container.read(userProvider).displayName, 'Alex Updated');
     expect(container.read(userProvider).avatarPhoto, photo);
     expect(board.current.single.name, 'Alex Updated');
