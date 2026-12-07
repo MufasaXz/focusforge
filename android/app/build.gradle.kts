@@ -119,8 +119,16 @@ android {
 dependencies {
     // Fix GHSA-xxph-c9ww-hj94 in the transitive Firebase/Guava graph.
     implementation("com.google.guava:guava:33.7.2-android")
+    implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.core:core:1.17.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+}
+
+configurations.configureEach {
+    if (name.contains("RuntimeClasspath", ignoreCase = true)) {
+        exclude(group = "com.google.firebase", module = "firebase-appcheck-safetynet")
+        exclude(group = "com.google.android.gms", module = "play-services-safetynet")
+    }
 }
