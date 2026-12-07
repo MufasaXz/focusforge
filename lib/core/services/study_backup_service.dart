@@ -233,24 +233,29 @@ class StudyBackupService {
   int _generation = 0;
   Future<void> _writes = Future.value();
 
-  /// What a linked account keeps in the cloud: the profile, the level and the
-  /// leaderboard consent. Earned badges have their own document.
+  /// What a linked account keeps in the cloud: the profile, the subjects
+  /// list (without local minute counters), the level and the leaderboard
+  /// consent. Earned badges have their own document.
   ///
   /// The consent travels because the public row does: a phone that restored
   /// the row but not the choice would show sharing as off while it was on.
   static const cloudKeys = {
     StoreKeys.user,
+    StoreKeys.subjects,
     StoreKeys.stats,
     StoreKeys.boardOptIn,
   };
 
   /// The cloud settings a person edits. Their revision is the settings
   /// revision; stats are progress and merge by how far they have gone.
-  static const editedKeys = {StoreKeys.user, StoreKeys.boardOptIn};
+  static const editedKeys = {
+    StoreKeys.user,
+    StoreKeys.subjects,
+    StoreKeys.boardOptIn,
+  };
 
   /// Study setup, kept for each account on this device and never uploaded.
   static const localKeys = {
-    StoreKeys.subjects,
     StoreKeys.planLibrary,
     StoreKeys.customPlan,
     StoreKeys.dailyGoal,
@@ -295,6 +300,11 @@ class StudyBackupService {
     for (final key in cloudKeys) {
       if (!settings.containsKey(key)) continue;
       final value = settings[key];
+      if (key == StoreKeys.subjects) {
+        final subjects = _stripSubjectCounters(value);
+        if (subjects != null) cloud[key] = subjects;
+        continue;
+      }
       if (key != StoreKeys.stats) {
         cloud[key] = value;
         continue;
@@ -304,6 +314,26 @@ class StudyBackupService {
       cloud[key] = jsonEncode(stats..remove('creditedSessionIds'));
     }
     return cloud;
+  }
+
+  static String? _stripSubjectCounters(Object? value) {
+    if (value is! String) return null;
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is! List) return null;
+      final sanitized = [
+        for (final item in decoded)
+          if (item is Map)
+            {
+              ...Map<String, dynamic>.from(item),
+              'minutesToday': 0,
+              'weekDone': 0.0,
+            },
+      ];
+      return jsonEncode(sanitized);
+    } on FormatException {
+      return null;
+    }
   }
 
   static Map<String, dynamic>? _decodeMap(Object? value) {
@@ -549,7 +579,7 @@ class StudyBackupService {
     // account's own copy on this device stands.
     Object? restoredValue(String key) {
       if (settings.containsKey(key)) return settings[key];
-      if (!localKeys.contains(key)) return null;
+      if (!localKeys.contains(key) && key != StoreKeys.subjects) return null;
       for (final source in [local, remoteSettings, guest]) {
         if (source?.settings.containsKey(key) == true) {
           return source!.settings[key];
@@ -762,6 +792,10 @@ class StudyBackupService {
     if (optIn is bool) {
       await store.setBool(StoreKeys.boardOptIn, optIn);
       await store.setBool('leaderboard.consent.$uid', optIn);
+    }
+    final subjects = _stripSubjectCounters(newer.settings[StoreKeys.subjects]);
+    if (subjects != null) {
+      await store.setString(StoreKeys.subjects, subjects);
     }
     await store.setInt('study.modified.$uid', newer.modifiedAt);
   }

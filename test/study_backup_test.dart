@@ -285,7 +285,7 @@ void main() {
     },
   );
 
-  test('reinstall restores profile and level, and nothing else', () async {
+  test('reinstall restores profile, subjects and level, without local sessions or plans', () async {
     await store.setMap(StoreKeys.user, alice.toJson());
     await store.setMap(StoreKeys.stats, const {
       'xp': 40,
@@ -293,7 +293,12 @@ void main() {
       'creditedSessionIds': ['monday'],
     });
     await store.setList(StoreKeys.subjects, [
-      {'id': 'math', 'name': 'Mathematics'},
+      {
+        'id': 'math',
+        'name': 'Mathematics',
+        'minutesToday': 90,
+        'weekDone': 4.0,
+      },
     ]);
     await store.setMap(StoreKeys.planLibrary, {
       'version': 1,
@@ -325,7 +330,9 @@ void main() {
     expect(restored.dailyGoalMinutes, 480);
     expect(store.getMap(StoreKeys.stats)?['level'], 7);
     expect(store.getMap(StoreKeys.stats)?['xp'], 40);
-    expect(store.getList(StoreKeys.subjects), isEmpty);
+    expect(store.getList(StoreKeys.subjects).single['id'], 'math');
+    expect(store.getList(StoreKeys.subjects).single['name'], 'Mathematics');
+    expect(store.getList(StoreKeys.subjects).single['minutesToday'], 0);
     expect(store.getMap(StoreKeys.planLibrary), isNull);
     expect(store.getMap('goal.planner'), isNull);
     expect(store.getList(StoreKeys.sessions), isEmpty);
@@ -601,7 +608,7 @@ void main() {
   });
 
   test(
-    'nothing but profile, level and sharing consent reaches the cloud',
+    'nothing but profile, subjects, level and sharing consent reaches the cloud',
     () async {
       await store.setMap(StoreKeys.user, alice.toJson());
       await store.setMap(StoreKeys.stats, const {
@@ -611,7 +618,7 @@ void main() {
       });
       await store.setBool(StoreKeys.boardOptIn, true);
       await store.setList(StoreKeys.subjects, [
-        {'id': 'math'},
+        {'id': 'math', 'name': 'Mathematics', 'minutesToday': 25},
       ]);
       await store.setInt(StoreKeys.dailyGoal, 480);
       await store.setList(StoreKeys.sessions, [
@@ -629,9 +636,14 @@ void main() {
       expect(cloud.sessions, isEmpty);
       expect(cloud.settings.keys.toSet(), {
         StoreKeys.user,
+        StoreKeys.subjects,
         StoreKeys.stats,
         StoreKeys.boardOptIn,
       });
+      expect(
+        jsonDecode(cloud.settings[StoreKeys.subjects] as String).single['minutesToday'],
+        0,
+      );
       expect(jsonEncode(cloud.settings), isNot(contains('s-1760000000000000')));
       expect(
         store.getList(StoreKeys.sessions).single['id'],
@@ -810,8 +822,8 @@ void main() {
         isEmpty,
       );
       final saved = await db.doc('users/alice/preferences/studyBackup').get();
-      expect(saved.data()?['data'], isNot(contains('legacy-math')));
-      // The device copy outlives the cloud copy.
+      expect(saved.data()?['data'], contains('legacy-math'));
+      // The device copy keeps synced sessions and restored subjects.
       expect(store.getList(StoreKeys.sessions), hasLength(405));
       expect(store.getList(StoreKeys.subjects).single['id'], 'legacy-math');
     },

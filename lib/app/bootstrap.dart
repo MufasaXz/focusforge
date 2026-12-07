@@ -340,6 +340,9 @@ void hydrateStudyAccount(ProviderContainer container, LocalStore store) {
   container
       .read(statsProvider.notifier)
       .hydrate(GamificationStats.fromJson(store.getMap(StoreKeys.stats) ?? {}));
+  container
+      .read(achievementsProvider.notifier)
+      .hydrate(store.getBoolMap(StoreKeys.achievements));
   container.invalidate(focusGoalPlannerProvider);
   container
       .read(boardOptInProvider.notifier)

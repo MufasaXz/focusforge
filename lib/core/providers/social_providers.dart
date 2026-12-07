@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/seed.dart';
+import '../services/community_board_roster.dart';
 import '../services/leaderboard_service.dart';
 import '../services/study_group_service.dart';
 import '../services/local_store.dart';
@@ -48,13 +49,18 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
   /// store change.
   static const _unlockedAtKey = 'achievements.unlockedAt';
 
-  @override
-  List<Achievement> build() {
-    _uid = ref.read(userProvider).uid;
+  void _reloadStoredCabinet() {
     _historyOwner = _store.getString(StoreKeys.achievementHistoryOwner) ?? _uid;
     _accounts = _store.getMap(StoreKeys.achievementAccounts) ?? {};
     _linkedOwners = _store.getBoolMap(StoreKeys.achievementLinkedOwners);
     _aliases = _store.getMap(StoreKeys.achievementAliases) ?? {};
+  }
+
+  @override
+  List<Achievement> build() {
+    _suspended = false;
+    _uid = ref.read(userProvider).uid;
+    _reloadStoredCabinet();
     if (!ref.read(userProvider).isAnonymous) {
       _linkedOwners = {..._linkedOwners, _uid: true};
     }
@@ -72,6 +78,9 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
         }
         return;
       }
+      // Refresh restored per-account unlock snapshots from disk before
+      // switching identities (e.g. sign-out then sign-in on the same device).
+      _reloadStoredCabinet();
       // A never-linked guest may carry its own earns into its first account.
       // Signed-out registered accounts remain separate, even though the UI
       // describes both signed-out and guest profiles as anonymous.
@@ -95,8 +104,7 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
       // Switch synchronously, before any cloud result or session event can
       // present the previous account's cabinet.
       _uid = uid;
-      state = _catalogue();
-      _applyTimes(readAchievementTimes(_accounts[uid]));
+      state = _restoreLocal(_catalogue(), _store.getBoolMap(StoreKeys.achievements));
       _recompute();
       unawaited(_persist());
     });
@@ -111,6 +119,41 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
     return _catalogue();
   }
 
+  List<Achievement> _restoreLocal(
+    List<Achievement> base,
+    Map<String, bool> unlocked,
+  ) {
+    final savedTimes = readAchievementTimes(_accounts[_uid]);
+    if (savedTimes.isNotEmpty) {
+      return [
+        for (final badge in base)
+          if (savedTimes.containsKey(badge.id))
+            badge.copyWith(
+              progress: badge.target,
+              unlockedAt: DateTime.fromMillisecondsSinceEpoch(
+                savedTimes[badge.id]!,
+              ),
+            )
+          else
+            badge,
+      ];
+    }
+    if (_accounts.isEmpty && unlocked.isNotEmpty) {
+      final times = _store.getMap(_unlockedAtKey);
+      return [
+        for (final a in base)
+          if (unlocked[a.id] == true && !a.unlocked)
+            a.copyWith(
+              progress: a.target,
+              unlockedAt: _restoredTime(times, a.id),
+            )
+          else
+            a,
+      ];
+    }
+    return base;
+  }
+
   static List<Achievement> _catalogue() => [
     for (final badge in SeedData.badges)
       if (_measurableBadgeIds.contains(badge.id)) badge,
@@ -122,30 +165,20 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
   /// this after the stats, subjects and session log are in, so the first frame
   /// already shows measured progress rather than zeros.
   void hydrate(Map<String, bool> unlocked) {
-    if (_accounts.containsKey(_uid)) {
-      _applyTimes(readAchievementTimes(_accounts[_uid]));
-    } else if (_accounts.isEmpty && unlocked.isNotEmpty) {
-      final times = _store.getMap(_unlockedAtKey);
-      state = [
-        for (final a in state)
-          if (unlocked[a.id] == true && !a.unlocked)
-            a.copyWith(
-              progress: a.target,
-              unlockedAt: _restoredTime(times, a.id),
-            )
-          else
-            a,
-      ];
-    }
+    _suspended = false;
+    _reloadStoredCabinet();
+    state = _restoreLocal(state, unlocked);
     _recompute();
     // Migrate the old device cabinet once, including its original dates.
     unawaited(_persist());
   }
 
-  Map<String, int> get earnedTimes => {
-    for (final badge in state)
+  Map<String, int> _timesFor(List<Achievement> list) => {
+    for (final badge in list)
       if (badge.unlocked) badge.id: badge.unlockedAt!.millisecondsSinceEpoch,
   };
+
+  Map<String, int> get earnedTimes => _timesFor(state);
 
   void _applyTimes(Map<String, int> times) {
     state = [
@@ -197,6 +230,14 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
   /// The synchronous half of [refresh]; true when something was newly unlocked
   /// and therefore needs persisting.
   bool _recompute() {
+    final measured = _measureList(state);
+    if (measured.changed) state = measured.list;
+    return measured.unlockedNew;
+  }
+
+  ({List<Achievement> list, bool changed, bool unlockedNew}) _measureList(
+    List<Achievement> current,
+  ) {
     // Measured from the session log, never from the stats aggregate: a badge
     // is a claim about the user, and the aggregate is a running total that a
     // cleared log would leave behind.
@@ -216,7 +257,7 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
     var changed = false;
     var unlockedNew = false;
     final next = <Achievement>[];
-    for (final badge in state) {
+    for (final badge in current) {
       if (badge.unlocked) {
         next.add(badge);
         continue;
@@ -236,13 +277,16 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
       }
     }
 
-    if (changed) state = next;
-    return unlockedNew;
+    return (list: next, changed: changed, unlockedNew: unlockedNew);
   }
 
-  Future<void> _persist() {
+  Future<void> _persist() => _persistTimes(earnedTimes);
+
+  Future<void> _persistTimes(Object listOrTimes) {
     if (_suspended) return _writes;
-    final times = earnedTimes;
+    final times = listOrTimes is List<Achievement>
+        ? _timesFor(listOrTimes)
+        : listOrTimes as Map<String, int>;
     _accounts = {..._accounts, _uid: times};
     final accounts = Map<String, dynamic>.of(_accounts);
     final historyOwner = _historyOwner;
@@ -435,29 +479,30 @@ double? _measure(
   int walkedAway,
 ) {
   final done = sessions.where((s) => s.completed).toList(growable: false);
+  final finished = done.where((s) => !s.partial).toList(growable: false);
   return switch (id) {
     // Every session-derived number comes from the log — totals, streaks,
     // times of day and per-subject splits. The stats aggregate is deliberately
     // not read: it is a running total that a cleared log would leave behind,
     // and a badge unlocked by those would be credit the user never earned.
-    'first_focus' => done.isEmpty ? 0.0 : 1.0,
+    'first_focus' => finished.isEmpty ? 0.0 : 1.0,
     // The streak is the longest run of consecutive days carrying a completed
     // session. That is the only definition the app can actually keep: nothing
     // in the session path updates the aggregate's streak fields, so pointing
     // these two badges at `stats.longestStreak` made them unreachable goals.
     'three_day_streak' ||
     'week_warrior' ||
-    'month_king' => _longestStreak(done).toDouble(),
+    'month_king' => _longestStreak(finished).toDouble(),
     'five_hours' ||
     'ten_hours' ||
     'century_club' ||
     'hundred_hours' => _completedHours(done),
-    'five_sessions' || 'steady_hand' => done.length.toDouble(),
-    'night_owl' => done.any((s) => s.startedAt.hour >= 23) ? 1.0 : 0.0,
-    'early_bird' => done.any((s) => s.startedAt.hour < 6) ? 1.0 : 0.0,
-    'deep_diver' => done.any((s) => s.minutes >= 90) ? 1.0 : 0.0,
+    'five_sessions' || 'steady_hand' => finished.length.toDouble(),
+    'night_owl' => finished.any((s) => s.startedAt.hour >= 23) ? 1.0 : 0.0,
+    'early_bird' => finished.any((s) => s.startedAt.hour < 6) ? 1.0 : 0.0,
+    'deep_diver' => finished.any((s) => s.minutes >= 90) ? 1.0 : 0.0,
     'night_shift' =>
-      done.where((s) => s.startedAt.hour >= 23).length.toDouble(),
+      finished.where((s) => s.startedAt.hour >= 23).length.toDouble(),
     'marathon' => _bestDayHours(done),
     'perfectionist' => _subjectTargetFraction(subjects, done),
     'subject_master' => _bestSubjectHours(done),
@@ -765,6 +810,7 @@ final weekSessionCountProvider = Provider<int>((ref) {
       .where(
         (s) =>
             s.completed &&
+            !s.partial &&
             _ownsBoardTime(ref, s.ownerUid) &&
             !s.startedAt.isBefore(monday) &&
             !s.startedAt.isAfter(now),
@@ -772,16 +818,34 @@ final weekSessionCountProvider = Provider<int>((ref) {
       .length;
 });
 
+/// Clock timestamp for weekly leaderboard progression; refreshed when the
+/// board opens, resumes, or pulls to refresh without spawning background timers.
+final boardClockProvider = StateProvider<DateTime>((ref) => DateTime.now());
+
+/// Whether deterministic community starter rows are merged into the live board.
+final communityBoardEnabledProvider = Provider<bool>(
+  (ref) => FirebaseLeaderboardService.isSupported,
+);
+
 /// The board for the selected scope.
-///
-/// Real rows from the backend, mine marked. Empty when nothing has been
-/// published — a board with nobody on it is a real state, and inventing a
-/// rival is the one kind of demo data a user cannot tell from a real one.
 final leaderboardProvider = Provider<List<LeaderboardEntry>>((ref) {
-  final rows = ref.watch(weekBoardProvider).valueOrNull ?? const <BoardRow>[];
+  final boardAsync = ref.watch(weekBoardProvider);
+  final rows = boardAsync.valueOrNull ?? const <BoardRow>[];
   final myUid = ref.watch(accountUidProvider);
+  final communityEnabled = ref.watch(communityBoardEnabledProvider);
+
+  final combined = communityEnabled && boardAsync.hasValue && !boardAsync.hasError
+      ? _mergeWithCommunity(
+          rows,
+          CommunityBoardRoster.rowsForWeek(
+            ref.watch(currentWeekKeyProvider),
+            ref.watch(boardClockProvider),
+          ),
+        )
+      : rows;
+
   return [
-    for (final row in rows)
+    for (final row in combined)
       LeaderboardEntry(
         uid: row.uid,
         name: row.name,
@@ -794,6 +858,22 @@ final leaderboardProvider = Provider<List<LeaderboardEntry>>((ref) {
       ),
   ];
 });
+
+List<BoardRow> _mergeWithCommunity(
+  List<BoardRow> remote,
+  List<BoardRow> community,
+) {
+  final byUid = <String, BoardRow>{
+    for (final row in community) row.uid: row,
+    for (final row in remote) row.uid: row,
+  };
+  final merged = byUid.values.toList(growable: false)
+    ..sort((a, b) {
+      final byMinutes = b.minutes.compareTo(a.minutes);
+      return byMinutes != 0 ? byMinutes : a.name.compareTo(b.name);
+    });
+  return merged;
+}
 
 /// The signed-in user's row, wherever they are in the list.
 final myRankProvider = Provider<LeaderboardEntry?>(
@@ -1009,7 +1089,10 @@ final leaderboardPublisherProvider = Provider<Future<void> Function()>((ref) {
     retry?.cancel();
     final uid = ref.read(accountUidProvider);
     unawaited(
-      publish().catchError((Object _) {
+      Future<void>.microtask(() {
+        if (disposed || request != generation) return Future<void>.value();
+        return publish();
+      }).catchError((Object _) {
         if (disposed ||
             request != generation ||
             uid == null ||
@@ -1024,6 +1107,7 @@ final leaderboardPublisherProvider = Provider<Future<void> Function()>((ref) {
   }
 
   ref.listen(sessionsProvider, (previous, next) => schedule());
+  ref.listen(leaderboardWeekHoursProvider, (previous, next) => schedule());
   ref.listen(
     statsProvider.select((stats) => stats.level),
     (_, _) => schedule(),
