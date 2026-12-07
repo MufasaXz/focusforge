@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Notifications. Android 13+ makes this a runtime permission, so it has
          to be declared here or `Permission.notification.request()` returns
          "permanently denied" without ever showing a dialog. -->
@@ -95,6 +96,12 @@
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-chosen app focus boundaries: locally query UsageEvents to detect chosen distracting apps and display a pause overlay. Restarts after a reboot only for rules the user set and did not stop. Ongoing notification offers Stop, which opens the emergency unlock during a Strict Mode window the user started; no remote controls, message capture or content collection."/>
+        </service>
+
+        <service android:name=".widgets.FocusTimerService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started focus or break countdown timer: keeps the visible ongoing countdown notification active while running so the timer completes reliably in the background without requesting battery-optimization exemptions."/>
         </service>
 
         <receiver android:name=".shield.BootReceiver" android:exported="false">

@@ -89,6 +89,8 @@ class FocusSession {
     this.completed = true,
     this.label = '',
     this.ownerUid = '',
+    this.partial = false,
+    this.checkpoint = 0,
   });
 
   final String id;
@@ -101,6 +103,15 @@ class FocusSession {
   /// Used only to attribute badge progress on a shared device.
   final String ownerUid;
 
+  /// True for a quarter or half slice of a block that was checked in while
+  /// the user was away. A slice feeds the subject, the dashboard and the
+  /// board but is not a finished block: total hours count it, and the XP the
+  /// block earns is settled once, when the block completes.
+  final bool partial;
+
+  /// The fraction of the block this slice marks, 25 or 50.
+  final int checkpoint;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'subjectId': subjectId,
@@ -109,6 +120,8 @@ class FocusSession {
     'completed': completed,
     'label': label,
     'ownerUid': ownerUid,
+    if (partial) 'partial': true,
+    if (partial) 'checkpoint': checkpoint,
   };
 
   /// Every field falls back rather than throwing — see [Subject.fromJson].
@@ -116,6 +129,7 @@ class FocusSession {
     // A missing timestamp falls back to the epoch, not to "now": a corrupt
     // entry must not silently inflate today's totals or this week's heatmap.
     final startedAt = _dateOr(j['startedAt'], _epoch);
+    final isPartial = j['partial'] == true;
     return FocusSession(
       id: _stringOr(j['id'], 's-${startedAt.microsecondsSinceEpoch}'),
       subjectId: _stringOr(j['subjectId'], ''),
@@ -126,6 +140,8 @@ class FocusSession {
       completed: j['completed'] is bool ? j['completed'] as bool : true,
       label: _stringOr(j['label'], ''),
       ownerUid: _stringOr(j['ownerUid'], ''),
+      partial: isPartial,
+      checkpoint: isPartial ? _intOr(j['checkpoint'], 0) : 0,
     );
   }
 }
@@ -194,6 +210,9 @@ class CustomPlan {
     required this.focusMinutes,
     this.randomMinMinutes,
     this.randomMaxMinutes,
+    this.shortBreakMinutes,
+    this.longBreakMinutes,
+    this.segments,
   });
 
   final String id;
@@ -207,6 +226,14 @@ class CustomPlan {
   final int? randomMinMinutes;
   final int? randomMaxMinutes;
 
+  /// A break length the user chose by hand. When unset the classic ratio is
+  /// derived from the block, which is the point of the two-number plan.
+  final int? shortBreakMinutes;
+  final int? longBreakMinutes;
+
+  /// Blocks before a long break, chosen rather than derived.
+  final int? segments;
+
   bool get isRandomFocus =>
       randomMinMinutes != null && randomMaxMinutes != null;
 
@@ -215,18 +242,26 @@ class CustomPlan {
   /// against an 8-hour goal from becoming a hundred-block marathon.
   int get blocks => (goalMinutes / focusMinutes).ceil().clamp(1, 24);
 
-  /// The break after each block. A fifth of the block is the classic ratio;
-  /// the bounds keep a very short block from getting a break too short to
-  /// stand up in, and a very long one from getting half an hour.
-  int get shortBreak => (focusMinutes / 5).round().clamp(3, 20);
+  /// The break after each block. A user-set length wins; otherwise a fifth of
+  /// the block is the classic ratio, with bounds that keep a very short block
+  /// from getting a break too short to stand up in and a long one from
+  /// getting half an hour.
+  int get shortBreak => shortBreakMinutes != null
+      ? shortBreakMinutes!.clamp(minBreak, maxBreak)
+      : (focusMinutes / 5).round().clamp(3, 20);
 
-  /// The break at the end of a cycle — roughly three short ones, which is the
-  /// ratio every shipped preset uses.
-  int get longBreak => (focusMinutes * 0.6).round().clamp(10, 45);
+  /// The break at the end of a cycle. A user-set length wins; otherwise
+  /// roughly three short ones, the ratio every shipped preset uses.
+  int get longBreak => longBreakMinutes != null
+      ? longBreakMinutes!.clamp(minLongBreak, maxLongBreak)
+      : (focusMinutes * 0.6).round().clamp(10, 45);
 
-  /// Blocks before a long break. Shorter blocks run in longer sets, so a long
-  /// break still lands about every two hours whatever the block length is.
-  int get cadence => (90 / focusMinutes).round().clamp(2, 6);
+  /// Blocks before a long break. A user-set cycle wins; otherwise shorter
+  /// blocks run in longer sets, so a long break still lands about every two
+  /// hours whatever the block length is.
+  int get cadence => segments != null
+      ? segments!.clamp(minSegments, maxSegments)
+      : (90 / focusMinutes).round().clamp(2, 6);
 
   /// The focus time the plan actually reaches: the goal rounded up to whole
   /// blocks, which is what the user will really have studied.
@@ -251,6 +286,9 @@ class CustomPlan {
     'focusMinutes': focusMinutes,
     if (isRandomFocus) 'randomMinMinutes': randomMinMinutes,
     if (isRandomFocus) 'randomMaxMinutes': randomMaxMinutes,
+    if (shortBreakMinutes != null) 'shortBreakMinutes': shortBreakMinutes,
+    if (longBreakMinutes != null) 'longBreakMinutes': longBreakMinutes,
+    if (segments != null) 'segments': segments,
   };
 
   /// Reads a stored plan, or null when there is nothing usable there.
@@ -283,6 +321,12 @@ class CustomPlan {
               .take(40)
               .toString()
         : '';
+    // A hand-set break or cycle that fell outside the range the sheet offers
+    // is not one it wrote, so it degrades to the derived value rather than a
+    // pinned, contradictory control.
+    final shortBreak = _intOr(j['shortBreakMinutes'], 0);
+    final longBreak = _intOr(j['longBreakMinutes'], 0);
+    final segments = _intOr(j['segments'], 0);
     return CustomPlan(
       id: id,
       name: name.isEmpty ? 'Custom' : name,
@@ -292,6 +336,16 @@ class CustomPlan {
           : focus.clamp(minFocus, maxFocus),
       randomMinMinutes: hasRange ? min : null,
       randomMaxMinutes: hasRange ? max : null,
+      shortBreakMinutes: shortBreak >= minBreak && shortBreak <= maxBreak
+          ? shortBreak
+          : null,
+      longBreakMinutes:
+          longBreak >= minLongBreak && longBreak <= maxLongBreak
+          ? longBreak
+          : null,
+      segments: segments >= minSegments && segments <= maxSegments
+          ? segments
+          : null,
     );
   }
 
@@ -301,6 +355,12 @@ class CustomPlan {
   static const int maxGoal = 8 * 60;
   static const int minFocus = 10;
   static const int maxFocus = 120;
+  static const int minBreak = 1;
+  static const int maxBreak = 30;
+  static const int minLongBreak = 5;
+  static const int maxLongBreak = 60;
+  static const int minSegments = 1;
+  static const int maxSegments = 8;
 }
 
 /// The focus goal for each day of the week.

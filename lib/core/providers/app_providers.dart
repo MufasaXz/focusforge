@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'social_providers.dart';
 
+import '../models/profile_moderation.dart';
 import '../models/user.dart';
 import '../models/study_avatar.dart';
 import '../services/auth_service.dart';
 import '../services/local_store.dart';
+import '../services/profile_photo.dart';
 
 /// The open [LocalStore]. Overridden in `bootstrap()` once the plugin has
 /// resolved — a provider that throws until then keeps the async gap honest
@@ -90,41 +92,106 @@ class UserNotifier extends Notifier<UserProfile> {
     await _store.setMap(StoreKeys.user, stored.toJson());
   }
 
-  Future<void> setDisplayName(String name) {
-    // The board and groups cap a display name at 60 characters; a longer one
-    // is cut to the limit rather than rejected on the wire.
-    return save(state.copyWith(displayName: cappedDisplayName(name)));
+  Future<void> setDisplayName(String name) async {
+    final normalized = cappedDisplayName(
+      name.trim().replaceAll(RegExp(r'\s+'), ' '),
+    );
+    final issue = ProfileModeration.validateDisplayName(normalized);
+    if (issue != null) throw ProfileRestrictionException(issue);
+    if (normalized == state.displayName.trim()) return;
+
+    var history = state.nameChangeHistory;
+    if (state.onboardingComplete) {
+      final now = DateTime.now();
+      if (!ChangeRateLimit.canChange(history, now)) {
+        final days = ChangeRateLimit.daysUntilNextChange(history, now);
+        throw ProfileRestrictionException(
+          'You can change your name again in $days days.',
+          isCooldown: true,
+          daysLeft: days,
+        );
+      }
+      history = ChangeRateLimit.recordChange(history, now);
+    }
+    await save(
+      state.copyWith(displayName: normalized, nameChangeHistory: history),
+    );
   }
 
   Future<void> setDailyGoal(int minutes) =>
       save(state.copyWith(dailyGoalMinutes: minutes));
 
+  List<int> _nextAvatarHistory() {
+    if (!state.onboardingComplete) return state.avatarChangeHistory;
+    final now = DateTime.now();
+    if (!ChangeRateLimit.canChange(state.avatarChangeHistory, now)) {
+      final days = ChangeRateLimit.daysUntilNextChange(
+        state.avatarChangeHistory,
+        now,
+      );
+      throw ProfileRestrictionException(
+        'You can change your avatar again in $days days.',
+        isCooldown: true,
+        daysLeft: days,
+      );
+    }
+    return ChangeRateLimit.recordChange(state.avatarChangeHistory, now);
+  }
+
   /// Sets the avatar. A null [icon] is the "use my initials" choice rather
   /// than a missing value, so it is passed through as a deliberate clear.
-  Future<void> setAvatar({String? icon, int? color}) => save(
-    state.copyWith(
-      avatarIcon: icon,
-      avatarColor: color,
-      clearAvatar: icon == null,
-      clearPhoto: true,
-    ),
-  );
+  Future<void> setAvatar({String? icon, int? color}) async {
+    final sameSelection =
+        icon == state.avatarIcon &&
+        color == state.avatarColor &&
+        state.avatarPhoto == null;
+    if (sameSelection) return;
+    final history = (icon != state.avatarIcon || state.avatarPhoto != null)
+        ? _nextAvatarHistory()
+        : state.avatarChangeHistory;
+    await save(
+      state.copyWith(
+        avatarIcon: icon,
+        avatarColor: color,
+        clearAvatar: icon == null,
+        clearPhoto: true,
+        avatarChangeHistory: history,
+      ),
+    );
+  }
 
   Future<void> setStudyAvatar(StudyAvatar avatar) async {
     if (!avatar.unlockedAt(ref.read(statsProvider).level)) {
       throw StateError('This avatar has not been unlocked');
     }
+    if (state.avatarPhoto == null && state.avatarIcon == avatar.id) return;
+    final history = _nextAvatarHistory();
     await save(
       state.copyWith(
         avatarIcon: avatar.id,
         clearPhoto: true,
         clearAvatarColor: true,
+        avatarChangeHistory: history,
       ),
     );
   }
 
-  Future<void> setPhoto(String? photo) =>
-      save(state.copyWith(avatarPhoto: photo, clearPhoto: photo == null));
+  Future<void> setPhoto(String? photo) async {
+    if (photo == state.avatarPhoto) return;
+    if (photo != null && ProfilePhoto.valid(photo) == null) {
+      throw const ProfileRestrictionException(
+        'This photo exceeds the supported size or dimensions.',
+      );
+    }
+    final history = _nextAvatarHistory();
+    await save(
+      state.copyWith(
+        avatarPhoto: photo,
+        clearPhoto: photo == null,
+        avatarChangeHistory: history,
+      ),
+    );
+  }
 
   Future<void> setAvatarColor(int color) =>
       save(state.copyWith(avatarColor: color));
@@ -249,16 +316,17 @@ class StatsNotifier extends Notifier<GamificationStats> {
     required String sessionId,
     required int minutes,
     required bool completed,
+    bool partial = false,
   }) async {
     // Keep the receipt in the same durable JSON write as totals and XP.
     // Retrying after a failed write or a crash cannot award the block twice.
     if (!state.creditedSessionIds.contains(sessionId)) {
       state = state.copyWith(
-        totalSessions: state.totalSessions + 1,
+        totalSessions: partial ? state.totalSessions : state.totalSessions + 1,
         totalFocusHours: state.totalFocusHours + minutes / 60,
         creditedSessionIds: [...state.creditedSessionIds, sessionId],
       );
-      if (completed) state = state.withXp(minutes);
+      if (completed && minutes > 0) state = state.withXp(minutes);
     }
     await _persist();
   }

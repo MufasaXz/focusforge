@@ -1,7 +1,5 @@
 import '../../core/localization/app_strings.dart';
 
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +11,7 @@ import '../../core/models/social.dart';
 import '../../core/providers/social_providers.dart';
 import '../assistant/nudges/pip_nudges.dart';
 import '../../shared/widgets/app_page.dart';
+import '../../shared/widgets/sheet_chrome.dart';
 import 'settings_support.dart';
 
 /// Notification preferences: the reminders FocusForge sends, which are Pip's,
@@ -77,6 +76,27 @@ class NotificationsScreen extends ConsumerWidget {
                 value: prefs.streakAlerts,
                 onChanged: (v) =>
                     _save(context, ref, prefs.copyWith(streakAlerts: v)),
+              ),
+            ],
+          ),
+          AppSection(
+            title: context.tr("Sound"),
+            children: [
+              _SwitchRow(
+                icon: Icons.volume_up_outlined,
+                title: context.tr("Reminder notification sound"),
+                subtitle: context.tr("Play a sound when study reminders arrive"),
+                value: prefs.reminderSound,
+                onChanged: (v) =>
+                    _save(context, ref, prefs.copyWith(reminderSound: v)),
+              ),
+              _SwitchRow(
+                icon: Icons.music_note_outlined,
+                title: context.tr("Timer completion sound"),
+                subtitle: context.tr("Play a chime when focus or break ends"),
+                value: prefs.timerEndSound,
+                onChanged: (v) =>
+                    _save(context, ref, prefs.copyWith(timerEndSound: v)),
               ),
             ],
           ),
@@ -162,23 +182,14 @@ class NotificationsScreen extends ConsumerWidget {
               Gap.lg,
               Gap.lg + MediaQuery.paddingOf(context).bottom,
             ),
-            // A modal sheet is one of the few surfaces the design lets blur —
-            // σ24 over the low tonal surface, so the page stays legible behind.
-            child: ClipRRect(
+            child: SheetSurface(
               borderRadius: BorderRadius.circular(Radii.hero),
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerLow.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(Radii.hero),
-                  ),
-                  padding: const EdgeInsets.all(Gap.xl),
-                  // The rows' ripples need a Material above this colour,
-                  // or a tap on Starts or Ends shows nothing.
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Column(
+              padding: const EdgeInsets.all(Gap.xl),
+              // The rows' ripples need a Material above this colour,
+              // or a tap on Starts or Ends shows nothing.
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -290,9 +301,7 @@ class NotificationsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-              ),
-            ),
-          );
+              );
         },
       ),
     );
@@ -323,6 +332,10 @@ class _SwitchRow extends StatelessWidget {
       leading: Icon(icon),
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle!),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onChanged(!value);
+      },
       trailing: Semantics(
         label: title,
         child: Switch.adaptive(

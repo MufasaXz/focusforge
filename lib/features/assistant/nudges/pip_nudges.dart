@@ -386,12 +386,14 @@ abstract final class PipNudges {
   /// [strings]' language.
   static Future<void> sync(Reader read, AppStrings strings) async {
     if (!supported) return;
+    final prefs = read(notificationsProvider);
     final reminders = PipReminders.allowed(
       StudySnapshot.capture(read),
-      read(notificationsProvider),
+      prefs,
     );
     try {
       await _channel.invokeMethod<void>('schedule', {
+        'sound': prefs.reminderSound,
         'items': [
           for (final nudge in reminders)
             {

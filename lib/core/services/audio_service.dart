@@ -208,3 +208,40 @@ class AmbientMixer {
     await stopAll();
   }
 }
+
+/// Plays the short one-shot bell chime when a focus or break block finishes
+/// in the foreground. Never throws so a missing codec or test host never
+/// interrupts timer state transitions.
+class TimerChimePlayer {
+  TimerChimePlayer({AudioPlayer Function()? createPlayer})
+    : _createPlayer = createPlayer ?? AudioPlayer.new;
+
+  static const asset = 'assets/audio/chime.wav';
+
+  final AudioPlayer Function() _createPlayer;
+  AudioPlayer? _player;
+  bool _disposed = false;
+
+  Future<void> play() async {
+    if (_disposed) return;
+    try {
+      final player = _player ??= _createPlayer();
+      await player.setAsset(asset);
+      await player.seek(Duration.zero);
+      await player.play();
+    } catch (_) {
+      // Missing plugin in widget tests, muted browser autoplay, or codec error.
+    }
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    final player = _player;
+    _player = null;
+    if (player == null) return;
+    try {
+      await player.stop();
+      await player.dispose();
+    } catch (_) {}
+  }
+}
