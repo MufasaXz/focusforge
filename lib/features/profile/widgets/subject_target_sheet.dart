@@ -1,7 +1,5 @@
 import '../../../core/localization/app_strings.dart';
 
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +8,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/models/study.dart';
 import '../../../core/providers/study_providers.dart';
 import '../../../shared/widgets/icon_badge.dart';
+import '../../../shared/widgets/sheet_chrome.dart';
 
 /// Opens the sheet that edits one subject's weekly target.
 Future<void> showSubjectTargetSheet(BuildContext context, Subject subject) {
@@ -89,19 +88,10 @@ class _SubjectTargetSheetState extends ConsumerState<_SubjectTargetSheet> {
         // Clear the floating nav bar, which sits above this sheet.
         kNavBarClearance,
       ),
-      child: ClipRRect(
+      child: SheetSurface(
         borderRadius: BorderRadius.circular(Radii.hero),
-        // One of the three sanctioned blur sites: a modal sheet floats over
-        // the page it was opened from.
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            padding: const EdgeInsets.all(Gap.lg),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(Radii.hero),
-            ),
-            child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Gap.lg),
+        child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,8 +224,6 @@ class _SubjectTargetSheetState extends ConsumerState<_SubjectTargetSheet> {
               ),
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }

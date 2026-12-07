@@ -1,11 +1,10 @@
 import '../../core/localization/app_strings.dart';
 
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../shared/widgets/icon_badge.dart';
+import '../../shared/widgets/sheet_chrome.dart';
 
 /// Shared chrome for the settings sub-screens.
 ///
@@ -33,7 +32,6 @@ Future<T?> showAppDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierColor: Colors.black.withValues(alpha: 0.62),
     builder: (context) {
-      final cs = Theme.of(context).colorScheme;
       final insets = MediaQuery.viewInsetsOf(context);
       return Center(
         child: SingleChildScrollView(
@@ -45,21 +43,12 @@ Future<T?> showAppDialog<T>({
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: ClipRRect(
+            child: SheetSurface(
               borderRadius: BorderRadius.circular(Radii.hero),
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerLow.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(Radii.hero),
-                  ),
-                  padding: const EdgeInsets.all(Gap.xl),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: builder(context),
-                  ),
-                ),
+              padding: const EdgeInsets.all(Gap.xl),
+              child: Material(
+                type: MaterialType.transparency,
+                child: builder(context),
               ),
             ),
           ),

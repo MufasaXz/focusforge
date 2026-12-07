@@ -1,7 +1,6 @@
 import '../../core/localization/app_strings.dart';
 
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +12,7 @@ import '../../app/theme/app_theme.dart';
 import '../../core/models/shield.dart';
 import '../../core/providers/shield_providers.dart';
 import '../../core/services/shield_service.dart';
+import '../../shared/widgets/glass_surface.dart';
 
 /// What the gate needs to know about the launch that opened it.
 ///
@@ -302,7 +302,7 @@ class _BreathGateScreenState extends ConsumerState<BreathGateScreen>
             // stays visible but out of focus. Nothing else here glows.
             Positioned.fill(
               child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                filter: bitChordGlassFilter(30),
                 child: ColoredBox(color: cs.surface.withValues(alpha: 0.6)),
               ),
             ),

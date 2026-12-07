@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/services/auth_service.dart';
 import 'expressive_loading_indicator.dart';
+import 'sheet_chrome.dart';
 
 /// One app-level surface for email, Google and restored SDK sessions.
 class AccountRecoveryOverlay extends StatelessWidget {
@@ -32,21 +33,21 @@ class AccountRecoveryOverlay extends StatelessWidget {
                 scopesRoute: true,
                 explicitChildNodes: true,
                 namesRoute: true,
-                label: context.tr('Recovering your account'),
-                child: Material(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(28),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 340),
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
+                label: context.tr('Welcome Back'),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: SheetSurface(
+                    borderRadius: BorderRadius.circular(28),
+                    padding: const EdgeInsets.all(28),
+                    child: Material(
+                      type: MaterialType.transparency,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const ExpressiveLoadingIndicator(),
                           const SizedBox(height: 22),
                           Text(
-                            context.tr('Recovering your account'),
+                            context.tr('Welcome Back'),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
@@ -55,7 +56,7 @@ class AccountRecoveryOverlay extends StatelessWidget {
                             context.tr(
                               stage == AccountRecoveryStage.retrying
                                   ? 'Reconnecting to your saved data…'
-                                  : 'Recovering your goals, subjects and focus history…',
+                                  : 'Restoring your goals, subjects and focus history…',
                             ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium

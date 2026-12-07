@@ -30,7 +30,7 @@ void main() {
     );
     auth.recoveryState.value = AccountRecoveryStage.restoring;
     await tester.pump();
-    expect(find.text('Recovering your account'), findsOneWidget);
+    expect(find.text('Welcome Back'), findsOneWidget);
     expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 450));
     expect(tester.takeException(), isNull);
