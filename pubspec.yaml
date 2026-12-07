@@ -1,7 +1,7 @@
 name: focusforge
 description: "FocusForge — an open-source, privacy-first study companion with app shielding, focus timers, analytics and gamification."
 publish_to: 'none'
-version: 1.0.7+3003
+version: 1.0.8+3004
 
 environment:
   sdk: ^3.13.5
@@ -51,6 +51,7 @@ dependencies:
   # "Export all data". Already in the graph through Firebase's web plugins.
   web: ^1.1.1
   firebase_app_check: ^0.3.2
+  shorebird_code_push: ^2.0.7
 dev_dependencies:
   shared_preferences_platform_interface: ^2.4.1
   cloud_firestore_platform_interface: ^6.6.12
@@ -68,6 +69,7 @@ flutter:
     - assets/audio/
     - assets/guides/
     - assets/images/
+    - shorebird.yaml
 
   fonts:
     - family: FocusDial
