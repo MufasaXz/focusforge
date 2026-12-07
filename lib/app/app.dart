@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/app_providers.dart';
+import '../core/providers/ota_update_providers.dart';
 import 'router.dart';
 import '../core/localization/app_strings.dart';
 import 'theme/app_theme.dart';
@@ -13,11 +14,28 @@ import '../shared/widgets/account_recovery_overlay.dart';
 /// All this does is bind the router to the two generated themes and keep the
 /// system chrome in step with whichever one is active — see the shell, which
 /// is where the status-bar brightness is actually driven from.
-class FocusForgeApp extends ConsumerWidget {
+class FocusForgeApp extends ConsumerStatefulWidget {
   const FocusForgeApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FocusForgeApp> createState() => _FocusForgeAppState();
+}
+
+class _FocusForgeAppState extends ConsumerState<FocusForgeApp> {
+  @override
+  void initState() {
+    super.initState();
+    // Schedule background OTA check after the first frame so cold start is
+    // never delayed by network requests.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(otaUpdateServiceProvider).startBackgroundCheck();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final settings = ref.watch(themeSettingsProvider);
 
