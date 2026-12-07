@@ -202,6 +202,8 @@ class NotificationPrefs {
     this.quietHoursEnabled = true,
     this.quietStart = 22 * 60,
     this.quietEnd = 7 * 60,
+    this.reminderSound = true,
+    this.timerEndSound = true,
   });
 
   final bool sessionReminders;
@@ -219,6 +221,8 @@ class NotificationPrefs {
   /// values mute nothing.
   final int quietStart;
   final int quietEnd;
+  final bool reminderSound;
+  final bool timerEndSound;
 
   /// Whether quiet hours are on and cover any time at all.
   bool get quietWindow => quietHoursEnabled && quietStart != quietEnd;
@@ -235,6 +239,8 @@ class NotificationPrefs {
     bool? quietHoursEnabled,
     int? quietStart,
     int? quietEnd,
+    bool? reminderSound,
+    bool? timerEndSound,
   }) => NotificationPrefs(
     sessionReminders: sessionReminders ?? this.sessionReminders,
     dailySummary: dailySummary ?? this.dailySummary,
@@ -247,6 +253,8 @@ class NotificationPrefs {
     quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
     quietStart: quietStart ?? this.quietStart,
     quietEnd: quietEnd ?? this.quietEnd,
+    reminderSound: reminderSound ?? this.reminderSound,
+    timerEndSound: timerEndSound ?? this.timerEndSound,
   );
 
   Map<String, dynamic> toJson() => {
@@ -261,6 +269,8 @@ class NotificationPrefs {
     'quietHoursEnabled': quietHoursEnabled,
     'quietStart': quietStart,
     'quietEnd': quietEnd,
+    'reminderSound': reminderSound,
+    'timerEndSound': timerEndSound,
     // Whole hours, as builds before minute precision read them.
     'quietStartHour': quietStart ~/ 60,
     'quietEndHour': quietEnd ~/ 60,
@@ -279,6 +289,8 @@ class NotificationPrefs {
         quietHoursEnabled: j['quietHoursEnabled'] as bool? ?? true,
         quietStart: _minuteOfDay(j['quietStart'], j['quietStartHour'], 22),
         quietEnd: _minuteOfDay(j['quietEnd'], j['quietEndHour'], 7),
+        reminderSound: j['reminderSound'] as bool? ?? true,
+        timerEndSound: j['timerEndSound'] as bool? ?? true,
       );
 
   /// A stored time as minutes after midnight. Builds before minute

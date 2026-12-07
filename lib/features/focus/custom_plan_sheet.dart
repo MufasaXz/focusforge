@@ -49,6 +49,13 @@ class _CustomPlanSheetState extends ConsumerState<_CustomPlanSheet> {
     (widget.initial?.randomMinMinutes ?? 20).toDouble(),
     (widget.initial?.randomMaxMinutes ?? 50).toDouble(),
   );
+  late bool _customBreaks =
+      widget.initial?.shortBreakMinutes != null ||
+      widget.initial?.longBreakMinutes != null ||
+      widget.initial?.segments != null;
+  late int? _shortBreak = widget.initial?.shortBreakMinutes;
+  late int? _longBreak = widget.initial?.longBreakMinutes;
+  late int? _segments = widget.initial?.segments;
   late final String _id =
       widget.initial?.id ??
       DateTime.now().microsecondsSinceEpoch.toRadixString(36);
@@ -63,6 +70,9 @@ class _CustomPlanSheetState extends ConsumerState<_CustomPlanSheet> {
     focusMinutes: _random ? ((_range.start + _range.end) / 2).round() : _focus,
     randomMinMinutes: _random ? _range.start.round() : null,
     randomMaxMinutes: _random ? _range.end.round() : null,
+    shortBreakMinutes: _customBreaks ? _shortBreak : null,
+    longBreakMinutes: _customBreaks ? _longBreak : null,
+    segments: _customBreaks ? _segments : null,
   );
 
   @override
@@ -178,6 +188,91 @@ class _CustomPlanSheetState extends ConsumerState<_CustomPlanSheet> {
                   readout: context.tr("{0}m", [_focus]),
                   onChanged: (v) => setState(() => _focus = v),
                 ),
+              const SizedBox(height: Gap.sm),
+              InkWell(
+                borderRadius: BorderRadius.circular(Radii.item),
+                onTap: () => setState(() {
+                  _customBreaks = !_customBreaks;
+                  if (_customBreaks) {
+                    _shortBreak ??= plan.shortBreak;
+                    _longBreak ??= plan.longBreak;
+                    _segments ??= plan.cadence;
+                  }
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Gap.sm),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.tune_rounded,
+                        size: 20,
+                        color: _customBreaks ? cs.primary : cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(context.tr("Custom breaks & cycles")),
+                            Text(
+                              _customBreaks
+                                  ? context.tr(
+                                      "Set your own break lengths and cycle count.",
+                                    )
+                                  : context.tr(
+                                      "Auto ({0}m / {1}m · every {2} blocks)",
+                                      [
+                                        plan.shortBreak,
+                                        plan.longBreak,
+                                        plan.cadence,
+                                      ],
+                                    ),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        _customBreaks
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_customBreaks) ...[
+                const SizedBox(height: Gap.sm),
+                _NumberSlider(
+                  label: context.tr("Short break"),
+                  value: plan.shortBreak,
+                  min: CustomPlan.minBreak,
+                  max: CustomPlan.maxBreak,
+                  step: 1,
+                  readout: context.tr("{0}m", [plan.shortBreak]),
+                  onChanged: (v) => setState(() => _shortBreak = v),
+                ),
+                _NumberSlider(
+                  label: context.tr("Long break"),
+                  value: plan.longBreak,
+                  min: CustomPlan.minLongBreak,
+                  max: CustomPlan.maxLongBreak,
+                  step: 1,
+                  readout: context.tr("{0}m", [plan.longBreak]),
+                  onChanged: (v) => setState(() => _longBreak = v),
+                ),
+                _NumberSlider(
+                  label: context.tr("Blocks before long break"),
+                  value: plan.cadence,
+                  min: CustomPlan.minSegments,
+                  max: CustomPlan.maxSegments,
+                  step: 1,
+                  readout: '${plan.cadence}',
+                  onChanged: (v) => setState(() => _segments = v),
+                ),
+              ],
               const SizedBox(height: Gap.lg),
               _PlanSummary(plan: plan),
               const SizedBox(height: Gap.lg),

@@ -13,6 +13,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import dev.focusforge.focusforge.MainActivity
 import dev.focusforge.focusforge.R
@@ -31,15 +33,17 @@ import org.json.JSONObject
  * list until each alarm and survives reboots.
  */
 object PipNudges {
-    private const val CHANNEL = "pip_reminders"
+    private const val LEGACY_CHANNEL = "pip_reminders"
+    private const val CHANNEL_SOUND = "pip_reminders_sound"
+    private const val CHANNEL_SILENT = "pip_reminders_silent"
     private const val PREFS = "pip_nudges"
     private const val KEY_ITEMS = "items"
+    private const val KEY_SOUND = "sound_enabled"
     private const val EXTRA_ID = "pip_reminder_id"
     private const val NOTIFICATION_BASE = 4100
 
     /** Marks Pip's posted notifications, so [clear] can find them again. */
     private const val TAG = "pip"
-
 
     data class Reminder(
         val id: Int,
@@ -51,9 +55,14 @@ object PipNudges {
     )
 
     /** Replaces every pending reminder with [reminders]. */
-    fun schedule(context: Context, reminders: List<Reminder>) {
+    fun schedule(
+        context: Context,
+        reminders: List<Reminder>,
+        soundEnabled: Boolean = true,
+    ) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         for (old in load(context)) alarms?.cancel(alarm(context, old.id))
+        prefs(context).edit().putBoolean(KEY_SOUND, soundEnabled).apply()
         save(context, reminders)
         for (reminder in reminders) arm(context, reminder.id, reminder.at)
     }
@@ -63,12 +72,14 @@ object PipNudges {
      * as when the account is deleted: their titles can name its tasks.
      */
     fun clear(context: Context) {
-        schedule(context, emptyList())
+        schedule(context, emptyList(), soundEnabled = isSoundEnabled(context))
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         for (shown in manager.activeNotifications) {
             val pips = shown.tag == TAG ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    shown.notification.channelId == CHANNEL)
+                    (shown.notification.channelId == LEGACY_CHANNEL ||
+                        shown.notification.channelId == CHANNEL_SOUND ||
+                        shown.notification.channelId == CHANNEL_SILENT))
             if (pips) manager.cancel(shown.tag, shown.id)
         }
     }
@@ -81,6 +92,9 @@ object PipNudges {
         for (reminder in live) arm(context, reminder.id, maxOf(reminder.at, now + 60_000L))
     }
 
+    private fun isSoundEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SOUND, true)
+
     internal fun post(context: Context, id: Int) {
         val pending = load(context)
         val reminder = pending.firstOrNull { it.id == id } ?: return
@@ -92,15 +106,34 @@ object PipNudges {
 
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!canNotify(context, manager)) return
-        // Channels arrived in Android 8; Android 7 posts with a priority instead.
+
+        val soundEnabled = isSoundEnabled(context)
+        val channelId = if (soundEnabled) CHANNEL_SOUND else CHANNEL_SILENT
+        val defaultSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        // Channels arrived in Android 8; Android 7 posts with priority & sound instead.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(
-                    CHANNEL,
+                    channelId,
                     DeviceStrings.text(context, "Pip’s reminders"),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
-                    description = DeviceStrings.text(context, "Study reminders from Pip for your timetable, your exam and days without study")
+                    description = DeviceStrings.text(
+                        context,
+                        "Study reminders from Pip for your timetable, your exam and days without study",
+                    )
+                    if (soundEnabled) {
+                        val attrs = AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                        setSound(defaultSound, attrs)
+                        enableVibration(true)
+                    } else {
+                        setSound(null, null)
+                        enableVibration(false)
+                    }
                 },
             )
         }
@@ -115,8 +148,9 @@ object PipNudges {
             },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL)
-            else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
+        @Suppress("DEPRECATION")
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, channelId)
+        else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
         builder
             .setSmallIcon(R.drawable.ic_focus_live)
             .setLargeIcon(head)
@@ -125,6 +159,15 @@ object PipNudges {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (soundEnabled) {
+                @Suppress("DEPRECATION")
+                builder.setSound(defaultSound).setDefaults(Notification.DEFAULT_VIBRATE)
+            } else {
+                @Suppress("DEPRECATION")
+                builder.setSound(null).setDefaults(0)
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Pip "sends" the reminder: its head is the avatar, its name the sender.
             val pip = Person.Builder()
@@ -139,6 +182,7 @@ object PipNudges {
                     .addMessage("$title\n$body", System.currentTimeMillis(), pip),
             )
         } else {
+            @Suppress("DEPRECATION")
             builder.setStyle(Notification.BigTextStyle().bigText("$title\n$body"))
         }
         manager.notify(TAG, NOTIFICATION_BASE + id, builder.build())

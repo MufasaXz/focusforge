@@ -175,6 +175,8 @@ class SessionsNotifier extends Notifier<List<FocusSession>> {
             completed: s.completed,
             label: name,
             ownerUid: s.ownerUid,
+            partial: s.partial,
+            checkpoint: s.checkpoint,
           )
         else
           s,
@@ -188,15 +190,15 @@ class SessionsNotifier extends Notifier<List<FocusSession>> {
     );
   }
 
-  /// Appends [session] and returns whether it was added.
+  /// Appends or upgrades [session] and returns whether the log changed.
   ///
-  /// Session ids are deterministic (`s-<segment start>`), so an id already in
-  /// the log is a replay: the process died after a recovered block was logged
-  /// but before the timer snapshot was cleared, and the next launch recovered
-  /// the same block again. Rejecting the duplicate keeps it counted exactly
-  /// once — the original entry still holds the focus time, so nothing is lost.
+  /// Session ids are deterministic (`s-<segment start>`). Replaying a finished
+  /// block is rejected so a crash between logging and clearing the timer
+  /// snapshot can never count the block twice; advancing a partial checkpoint
+  /// (25% -> 50% -> completed) replaces that segment's single partial entry in
+  /// place.
   Future<bool> record(FocusSession session) async {
-    if (state.any((s) => s.id == session.id)) return false;
+    final idx = state.indexWhere((s) => s.id == session.id);
     final owned = FocusSession(
       id: session.id,
       subjectId: session.subjectId,
@@ -207,8 +209,20 @@ class SessionsNotifier extends Notifier<List<FocusSession>> {
       ownerUid: session.ownerUid.isEmpty
           ? ref.read(userProvider).uid
           : session.ownerUid,
+      partial: session.partial,
+      checkpoint: session.checkpoint,
     );
-    state = [...state, owned];
+    if (idx >= 0) {
+      final existing = state[idx];
+      if (!existing.partial) return false;
+      if (owned.partial && owned.checkpoint <= existing.checkpoint) return false;
+      state = [
+        for (var i = 0; i < state.length; i++)
+          if (i == idx) owned else state[i],
+      ];
+    } else {
+      state = [...state, owned];
+    }
     await _persist();
     return true;
   }
@@ -405,14 +419,17 @@ final daySessionsProvider = Provider.family<List<FocusSession>, DateTime>((
   final sessions =
       ref
           .watch(sessionsProvider)
-          .where((s) => s.completed && _sameDay(s.startedAt, day))
+          .where((s) => s.completed && !s.partial && _sameDay(s.startedAt, day))
           .toList()
         ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
   return List.unmodifiable(sessions);
 });
 
 final daySummaryProvider = Provider.family<DaySummary, DateTime>((ref, day) {
-  final sessions = ref.watch(daySessionsProvider(day));
+  final sessions = ref
+      .watch(sessionsProvider)
+      .where((s) => s.completed && _sameDay(s.startedAt, day))
+      .toList(growable: false);
 
   if (sessions.isEmpty) return DaySummary.empty(_dateOnly(day));
 
@@ -449,7 +466,7 @@ final daySummaryProvider = Provider.family<DaySummary, DateTime>((ref, day) {
     day: _dateOnly(day),
     slices: slices,
     totalMinutes: minutes.values.fold(0, (a, b) => a + b),
-    sessions: sessions.length,
+    sessions: sessions.where((s) => !s.partial).length,
   );
 });
 
@@ -466,7 +483,7 @@ final daySummaryProvider = Provider.family<DaySummary, DateTime>((ref, day) {
 final currentStreakProvider = Provider<int>((ref) {
   final days = <DateTime>{
     for (final session in ref.watch(sessionsProvider))
-      if (session.completed) _dateOnly(session.startedAt),
+      if (session.completed && !session.partial) _dateOnly(session.startedAt),
   };
   if (days.isEmpty) return 0;
 
@@ -538,7 +555,7 @@ final topSubjectProvider = Provider.family<TopSubjectSummary?, StudyRange>((
   for (final session in sessions) {
     final id = session.subjectId;
     minutes[id] = (minutes[id] ?? 0) + session.minutes;
-    counts[id] = (counts[id] ?? 0) + 1;
+    if (!session.partial) counts[id] = (counts[id] ?? 0) + 1;
   }
 
   // A tie keeps the subject that got there first — `reduce` only replaces on a
@@ -634,6 +651,8 @@ class TimerState {
     this.segmentExtra = Duration.zero,
     this.sampledFocusDuration,
     this.segmentId,
+    this.checkpointPercent = 0,
+    this.creditedMinutes = 0,
   });
 
   final TimerPhase phase;
@@ -670,6 +689,13 @@ class TimerState {
   /// One sample for this focus block, retained across pause and process death.
   final Duration? sampledFocusDuration;
 
+  /// The highest checkpoint milestone (0, 25, or 50) already passed in this
+  /// focus segment, and how many minutes have already been credited to the
+  /// session log for it so subjects and leaderboard stay current mid-block
+  /// without ever double-counting on completion.
+  final int checkpointPercent;
+  final int creditedMinutes;
+
   bool hidesDuration(PomodoroPreset preset) =>
       phase == TimerPhase.focus && preset.isRandomFocus;
 
@@ -695,6 +721,8 @@ class TimerState {
     Duration? segmentExtra,
     Duration? sampledFocusDuration,
     String? segmentId,
+    int? checkpointPercent,
+    int? creditedMinutes,
   }) => TimerState(
     phase: phase ?? this.phase,
     running: running ?? this.running,
@@ -711,6 +739,8 @@ class TimerState {
     segmentExtra: segmentExtra ?? this.segmentExtra,
     sampledFocusDuration: sampledFocusDuration ?? this.sampledFocusDuration,
     segmentId: segmentId ?? this.segmentId,
+    checkpointPercent: checkpointPercent ?? this.checkpointPercent,
+    creditedMinutes: creditedMinutes ?? this.creditedMinutes,
   );
 
   static Duration _durationForPreset(PomodoroPreset preset, TimerPhase phase) =>
@@ -888,6 +918,8 @@ class TimerNotifier extends Notifier<TimerState> {
         'segmentExtraMs': state.segmentExtra.inMilliseconds,
         'sampledFocusMs': state.sampledFocusDuration?.inMilliseconds,
         'hideRandomDuration': state.hidesDuration(preset),
+        'checkpointPercent': state.checkpointPercent,
+        'creditedMinutes': state.creditedMinutes,
       });
 
   /// Restores the persisted timer.
@@ -916,8 +948,8 @@ class TimerNotifier extends Notifier<TimerState> {
       for (final raw in journal.whereType<Map<String, dynamic>>()) {
         final session = FocusSession.fromJson(raw);
         if (session.completed &&
-            session.minutes > 0 &&
-            session.minutes <= 180) {
+            ((session.minutes > 0 && session.minutes <= 180) ||
+                (!session.partial && session.minutes == 0))) {
           _completionJournal[session.id] = session;
         }
       }
@@ -971,6 +1003,14 @@ class TimerNotifier extends Notifier<TimerState> {
     final extra = extended < minSegment || extended > maxSegment
         ? Duration.zero
         : storedExtra;
+    final checkpointPercent = _intOr(
+      stored['checkpointPercent'],
+      0,
+    ).clamp(0, 50);
+    final creditedMinutes = _intOr(
+      stored['creditedMinutes'],
+      0,
+    ).clamp(0, 180);
 
     _ticker?.cancel();
     final now = DateTime.now();
@@ -984,11 +1024,12 @@ class TimerNotifier extends Notifier<TimerState> {
       // A running segment's start is recoverable even if the snapshot lost it:
       // it began one focus duration before the deadline.
       final started = startedAt ?? targetEnd.subtract(actualFocus + extra);
+      final totalMinutes = (actualFocus + extra).inMinutes;
       final session = FocusSession(
         id: segmentId ?? 's-${started.microsecondsSinceEpoch}',
         subjectId: subjectId ?? '',
         startedAt: started,
-        minutes: (actualFocus + extra).inMinutes,
+        minutes: totalMinutes,
         ownerUid: ownerUid,
       );
       _completionJournal[session.id] = session;
@@ -1008,7 +1049,10 @@ class TimerNotifier extends Notifier<TimerState> {
         segmentId: segmentId,
         segmentExtra: extra,
         sampledFocusDuration: sampled,
+        checkpointPercent: checkpointPercent,
+        creditedMinutes: creditedMinutes,
       );
+      _maybeCheckpoint(now);
       _startTicker();
       if (_completionJournal.isEmpty) {
         unawaited(_persist());
@@ -1037,6 +1081,8 @@ class TimerNotifier extends Notifier<TimerState> {
       sampledFocusDuration: running
           ? (preset.isRandomFocus ? nextFocus : null)
           : sampled,
+      checkpointPercent: running ? 0 : checkpointPercent,
+      creditedMinutes: running ? 0 : creditedMinutes,
     );
     if (_completionJournal.isEmpty) {
       unawaited(_persist());
@@ -1069,7 +1115,11 @@ class TimerNotifier extends Notifier<TimerState> {
 
   bool _alreadyRecorded(FocusSession recovered) =>
       ref.read(sessionsProvider).any((session) {
-        if (session.id == recovered.id) return true;
+        if (session.id == recovered.id) {
+          if (!session.partial) return true;
+          return recovered.partial &&
+              recovered.checkpoint <= session.checkpoint;
+        }
         // Older snapshots stored milliseconds but live IDs encoded
         // microseconds. Recognize that legacy replay without rewriting IDs.
         final oldMicros = session.id.startsWith('s-')
@@ -1084,7 +1134,8 @@ class TimerNotifier extends Notifier<TimerState> {
             session.ownerUid == recovered.ownerUid &&
             session.subjectId == recovered.subjectId &&
             session.minutes == recovered.minutes &&
-            session.completed;
+            session.completed &&
+            !session.partial;
       });
 
   Future<void> _drainRecoveries(int generation, String uid) async {
@@ -1113,9 +1164,29 @@ class TimerNotifier extends Notifier<TimerState> {
         // Preserve other accounts' pending completions without exposing them
         // in the current account's history or awarding its totals.
         if (session == null) break;
+        final statsId = session.partial
+            ? '${session.id}_cp${session.checkpoint}'
+            : session.id;
+        String? pendingEntry = _pendingStats
+            .where((e) => e == statsId || e.startsWith('$statsId|'))
+            .firstOrNull;
+        final prevMinutes =
+            ref
+                .read(sessionsProvider)
+                .where((s) => s.id == session.id)
+                .firstOrNull
+                ?.minutes ??
+            0;
+        var statsDelta = (session.minutes - prevMinutes).clamp(
+          0,
+          session.minutes,
+        );
         var added = false;
         if (!_alreadyRecorded(session)) {
-          _pendingStats.add(session.id);
+          if (pendingEntry == null) {
+            pendingEntry = '$statsId|$statsDelta';
+            _pendingStats.add(pendingEntry);
+          }
           // Persist the aggregate intent before publishing the session.
           await _persist();
           if (!_recoveryIsCurrent(generation, uid)) return;
@@ -1127,18 +1198,25 @@ class TimerNotifier extends Notifier<TimerState> {
           await ref.read(sessionsProvider.notifier).ensurePersisted();
           if (!_recoveryIsCurrent(generation, uid)) return;
         }
-        if (added || _pendingStats.contains(session.id)) {
+        if (added || pendingEntry != null) {
+          final sep = pendingEntry?.indexOf('|') ?? -1;
+          final creditMinutes = sep >= 0
+              ? int.tryParse(pendingEntry!.substring(sep + 1)) ?? statsDelta
+              : session.minutes;
           await ref
               .read(statsProvider.notifier)
               .recordSession(
-                sessionId: session.id,
-                minutes: session.minutes,
+                sessionId: statsId,
+                minutes: creditMinutes,
                 completed: true,
+                partial: session.partial,
               );
           if (!_recoveryIsCurrent(generation, uid)) return;
         }
         _completionJournal.remove(session.id);
-        _pendingStats.remove(session.id);
+        _pendingStats.removeWhere(
+          (e) => e == statsId || e.startsWith('$statsId|'),
+        );
         await _persist();
       }
     } finally {
@@ -1254,6 +1332,7 @@ class TimerNotifier extends Notifier<TimerState> {
         targetEnd: moved,
         remaining: remaining.isNegative ? Duration.zero : remaining,
       );
+      _maybeCheckpoint();
     } else {
       // Paused or not started: what has already run stays run. Only a focus
       // block is stamped when it starts, so the stamp cannot tell a half-run
@@ -1299,7 +1378,8 @@ class TimerNotifier extends Notifier<TimerState> {
     final target = state.targetEnd;
     if (target == null) return;
 
-    final diff = target.difference(DateTime.now());
+    final now = DateTime.now();
+    final diff = target.difference(now);
     if (diff.isNegative || diff == Duration.zero) {
       _advance(log: true);
       return;
@@ -1308,6 +1388,64 @@ class TimerNotifier extends Notifier<TimerState> {
     // at 4Hz but the UI updates at 1Hz.
     if (diff.inSeconds != state.remaining.inSeconds) {
       state = state.copyWith(remaining: diff);
+    }
+    _maybeCheckpoint(now);
+  }
+
+  /// Records elapsed focus minutes at the 25% and 50% marks of a running focus
+  /// block so tagged subjects and the leaderboard stay up to date mid-session.
+  void _maybeCheckpoint([DateTime? at]) {
+    if (state.phase != TimerPhase.focus || !state.running) return;
+    final target = state.targetEnd;
+    final started = state.segmentStartedAt;
+    if (target == null || started == null) return;
+    final planned = state.plannedDuration(preset);
+    final totalMs = planned.inMilliseconds;
+    if (totalMs <= 0) return;
+
+    final now = at ?? DateTime.now();
+    final remaining = target.difference(now);
+    final elapsedMs = (totalMs - remaining.inMilliseconds).clamp(0, totalMs);
+    final totalMinutes = planned.inMinutes;
+    final segId = state.segmentId ?? 's-${started.microsecondsSinceEpoch}';
+    final ownerUid = state.segmentOwnerUid ?? ref.read(userProvider).uid;
+
+    var cp = state.checkpointPercent;
+    var credited = state.creditedMinutes;
+    FocusSession? latestSlice;
+
+    for (final milestone in const [25, 50]) {
+      if (cp >= milestone) continue;
+      if (elapsedMs * 100 < totalMs * milestone) break;
+      cp = milestone;
+      final targetMinutes = (totalMinutes * milestone / 100).floor().clamp(
+        0,
+        totalMinutes,
+      );
+      if (targetMinutes > credited) {
+        credited = targetMinutes;
+        latestSlice = FocusSession(
+          id: segId,
+          subjectId: state.subjectId ?? '',
+          startedAt: started,
+          minutes: targetMinutes,
+          ownerUid: ownerUid,
+          partial: true,
+          checkpoint: milestone,
+        );
+      }
+    }
+
+    if (cp != state.checkpointPercent || credited != state.creditedMinutes) {
+      if (latestSlice != null) {
+        _completionJournal[latestSlice.id] = latestSlice;
+      }
+      state = state.copyWith(checkpointPercent: cp, creditedMinutes: credited);
+      if (latestSlice != null) {
+        _scheduleRecovery();
+      } else {
+        unawaited(_persist());
+      }
     }
   }
 
@@ -1327,14 +1465,14 @@ class TimerNotifier extends Notifier<TimerState> {
       final started = state.segmentStartedAt ?? DateTime.now();
       // The block's real length, not the plan's: one the dock stretched or
       // trimmed is logged as it was actually run.
-      final minutes = state.plannedDuration(preset).inMinutes;
+      final totalMinutes = state.plannedDuration(preset).inMinutes;
       if (log) {
-        _completions.add(minutes);
+        _completions.add(totalMinutes);
         final session = FocusSession(
           id: state.segmentId ?? 's-${started.microsecondsSinceEpoch}',
           subjectId: state.subjectId ?? '',
           startedAt: started,
-          minutes: minutes,
+          minutes: totalMinutes,
           ownerUid: state.segmentOwnerUid ?? ref.read(userProvider).uid,
         );
         _completionJournal[session.id] = session;
@@ -1489,7 +1627,18 @@ final liveFocusSecondsTodayProvider = Provider<int>((ref) {
   }
   final preset = ref.watch(presetsProvider)[timer.presetIndex];
   final elapsed = timer.plannedDuration(preset) - timer.remaining;
-  return elapsed.isNegative ? banked : banked + elapsed.inSeconds;
+  if (elapsed.isNegative) return banked;
+  final segId =
+      timer.segmentId ?? 's-${started.microsecondsSinceEpoch}';
+  final bankedForSegment = ref
+      .watch(sessionsProvider)
+      .where((s) => s.completed && s.id == segId)
+      .fold(0, (sum, s) => sum + s.minutes);
+  final unbanked = (elapsed.inSeconds - bankedForSegment * 60).clamp(
+    0,
+    elapsed.inSeconds,
+  );
+  return banked + unbanked;
 });
 
 /// 0..1 progress toward today's goal.

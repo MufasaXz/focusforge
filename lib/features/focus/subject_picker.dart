@@ -186,18 +186,6 @@ class _SubjectChip extends StatelessWidget {
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
-                if (subject.minutesToday > 0) ...[
-                  const SizedBox(width: Gap.sm),
-                  Text(
-                    context.tr("{0}m", [subject.minutesToday]),
-                    style: tt.labelMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: selected
-                          ? harmonize(subject.color, cs.primary)
-                          : cs.onSurfaceVariant.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

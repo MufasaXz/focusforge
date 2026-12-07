@@ -13,6 +13,12 @@ final ambientMixerProvider = Provider<AmbientMixer>((ref) {
   return mixer;
 });
 
+final timerChimeProvider = Provider<TimerChimePlayer>((ref) {
+  final player = TimerChimePlayer();
+  ref.onDispose(player.dispose);
+  return player;
+});
+
 final ambientCatalogueProvider = Provider<List<AmbientSound>>(
   (_) => SeedData.ambient,
 );
