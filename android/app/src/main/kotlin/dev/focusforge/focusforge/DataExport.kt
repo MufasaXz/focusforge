@@ -75,10 +75,10 @@ class DataExport(private val activity: Activity) {
     }
 
     fun dispose() {
-        pending?.success("cancelled")
+        runCatching { pending?.success("cancelled") }
         pending = null
         text = null
-        writer.shutdown()
+        runCatching { writer.shutdown() }
     }
 
     companion object {
