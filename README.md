@@ -18,7 +18,7 @@ FocusForge helps you block distractions, build a study routine, and keep track o
 
 **Free & open source** · No ads · No subscriptions
 
-<sub>Version 1.0.7 · Android 7.0+ · MIT licensed</sub>
+<sub>Android 7.0+ · MIT licensed</sub>
 
 <br>
 
@@ -48,7 +48,7 @@ FocusForge follows your phone’s language with support for 25 languages. Tablet
 
 ## Pick up where you left off.
 
-Your study sessions, subjects, plans and goals stay on your phone. Linked accounts privately back up only your profile, level and earned achievements, so signing in again brings those back on any device. Uninstalling removes what stays on the phone. An app update keeps your existing login and your study history.
+An app update keeps your login and study history. Before uninstalling, sign in to back up your profile, subjects, level and achievements. Uninstalling clears local data, including individual study sessions.
 
 The timer also works without an account. Optional study groups and the weekly leaderboard share limited summaries when you choose them. Leaderboard sharing stays on after sign-out until you turn it off or delete your account. You can delete your account in the app or on the [website](https://www.focus-forge.in/delete-account).
 
@@ -58,7 +58,7 @@ The timer also works without an account. Optional study groups and the weekly le
 - **Shield:** Usage Access detects selected apps and measures time budgets; Draw over other apps displays the pause screen. Optional Accessibility is used only for supported YouTube Shorts and feed filters. App boundaries run with a visible notification and resume after a restart until you stop them. Stop pauses them, or opens the emergency unlock during Strict Mode. Each feature explains its access before you enable it.
 - **Notifications:** Allow notifications to show the running countdown outside the app. Android 16 Live Updates and compatible device bars or islands depend on the device software, permissions, and user settings; presentation is not guaranteed on every phone.
 - **Widgets:** Add them from your launcher's Widgets menu. Refresh behavior can vary with launcher and battery settings.
-- **Private backup:** A fresh installation can recover the profile, level and achievements that reached the linked account. Study sessions, subjects, plans, goals, screen-time, app-usage history and Shield activity stay on your device and are not uploaded. Weekly leaderboard and group totals restart from that device's sessions. See [Firebase setup](docs/firebase-setup.md).
+- **Private backup** keeps your profile and sharing preferences linked to your account. Optional chart backup saves daily totals by subject so you can restore your charts after reinstalling. Individual study sessions, screen time and Shield activity stay on your device.
 - **Account controls:** Sign out keeps your account and private backups. Delete account confirms your identity, removes associated cloud records and then your login. In-app deletion also clears this device’s progress; website deletion cannot erase phone-local history. Failed cleanup can be retried. See [account deletion](https://www.focus-forge.in/delete-account).
 
 </details>
@@ -71,19 +71,13 @@ The timer also works without an account. Optional study groups and the weekly le
 
 Need help installing an APK? Follow the [installation guide](docs/play-protect.md).
 
-The GitHub edition offers a dismissible notice when a newer published build is
-available. Checks run on launch/resume at most once a day, and About has a manual
-check. The [`playstore` branch](https://github.com/MufasaXz/focusforge/tree/playstore)
-keeps version 1.0.1 and has no GitHub update checker. See the
-[release workflow](docs/github-updates.md).
-
 ---
 
 <div align="center">
 
 **Make room for what matters.**
 
-[Release notes](CHANGELOG.md) · [Report an issue](https://github.com/MufasaXz/focusforge/issues) · [Firebase setup](docs/firebase-setup.md) · [Security notes](docs/security-audit-2026-10-12.md) · [MIT license](LICENSE)
+[Release notes](CHANGELOG.md) · [Report an issue](https://github.com/MufasaXz/focusforge/issues) · [MIT license](LICENSE)
 
 **[Join the FocusForge Telegram group](https://t.me/FocusforgeApp)**
 

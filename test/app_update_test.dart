@@ -16,7 +16,7 @@ import 'package:focusforge/core/services/app_update_service.dart';
 import 'package:focusforge/core/services/local_store.dart';
 import 'package:focusforge/shared/widgets/app_update_gate.dart';
 
-Map<String, dynamic> release({String tag = '1.0.8', int build = 3004}) {
+Map<String, dynamic> release({String tag = '1.0.9', int build = 3005}) {
   final version = tag.replaceFirst(RegExp(r'^v'), '').split('+').first;
   final name = 'FocusForge-$version.apk';
   return {
@@ -63,14 +63,14 @@ void main() {
     'compares numeric versions and Android build codes without downgrades',
     () {
       expect(AppRelease.compareVersions('1.0.10', '1.0.9'), greaterThan(0));
-      expect(AppRelease.parse(release())?.id, '1.0.8+3004');
-      expect(AppRelease.parse(release(tag: '1.0.7+3004'))?.id, '1.0.7+3004');
-      expect(AppRelease.parse(release(tag: '1.0.7', build: 3003)), isNull);
-      expect(AppRelease.parse(release(tag: '1.0.6', build: 4000)), isNull);
-      expect(AppRelease.parse(release(tag: '1.0.8', build: 3001)), isNull);
-      expect(AppRelease.parse(release(tag: '1.0.8-beta')), isNull);
-      expect(AppRelease.parse(release(tag: '1.0.7+3005', build: 3004)), isNull);
-      expect(AppRelease.parse(release(tag: 'v1.0.8'))?.version, '1.0.8');
+      expect(AppRelease.parse(release())?.id, '1.0.9+3005');
+      expect(AppRelease.parse(release(tag: '1.0.8+3005'))?.id, '1.0.8+3005');
+      expect(AppRelease.parse(release(tag: '1.0.8', build: 3004)), isNull);
+      expect(AppRelease.parse(release(tag: '1.0.7', build: 4000)), isNull);
+      expect(AppRelease.parse(release(tag: '1.0.9', build: 3002)), isNull);
+      expect(AppRelease.parse(release(tag: '1.0.9-beta')), isNull);
+      expect(AppRelease.parse(release(tag: '1.0.8+3006', build: 3005)), isNull);
+      expect(AppRelease.parse(release(tag: 'v1.0.9'))?.version, '1.0.9');
     },
   );
 
@@ -117,9 +117,9 @@ void main() {
     );
     final legacy = release()..['body'] = 'Old asset naming';
     final asset = (legacy['assets'] as List).single as Map;
-    asset['name'] = 'focusforge-1.0.8-3004.apk';
-    asset['browser_download_url'] = 'https://github.com/MufasaXz/focusforge/releases/download/1.0.8/focusforge-1.0.8-3004.apk';
-    expect(AppRelease.parse(legacy)?.id, '1.0.8+3004');
+    asset['name'] = 'focusforge-1.0.9-3005.apk';
+    asset['browser_download_url'] = 'https://github.com/MufasaXz/focusforge/releases/download/1.0.9/focusforge-1.0.9-3005.apk';
+    expect(AppRelease.parse(legacy)?.id, '1.0.9+3005');
   });
 
   test('checks at most daily, shares concurrent requests and remembers exact builds', () async {
@@ -141,7 +141,7 @@ void main() {
     final newer = results.first!;
     await service.markShown(newer);
     expect(service.wasShown(newer), isTrue);
-    expect(service.wasShown(AppRelease.parse(release(build: 3005))!), isFalse);
+    expect(service.wasShown(AppRelease.parse(release(build: 3006))!), isFalse);
     expect(await service.check(), newer);
     expect(calls, 1);
     final restarted = AppUpdateService(
@@ -171,7 +171,7 @@ void main() {
     );
 
     final first = await launch().check();
-    expect(first?.id, '1.0.8+3004');
+    expect(first?.id, '1.0.9+3005');
     final restarted = launch();
     final cached = await restarted.check();
     expect(cached?.id, first!.id);
@@ -366,7 +366,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         browser.opened,
-        'https://github.com/MufasaXz/focusforge/releases/tag/1.0.8',
+        'https://github.com/MufasaXz/focusforge/releases/tag/1.0.9',
       );
       expect(
         find.text('Could not open GitHub. Try again later.'),

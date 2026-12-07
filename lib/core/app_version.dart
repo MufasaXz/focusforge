@@ -8,5 +8,5 @@
 ///
 /// The main branch ships GitHub releases. The separate playstore branch keeps
 /// its own version and excludes the GitHub update checker entirely.
-const kAppVersion = '1.0.7';
-const kAppBuildNumber = 3003;
+const kAppVersion = '1.0.8';
+const kAppBuildNumber = 3004;
