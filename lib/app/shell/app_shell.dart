@@ -1,6 +1,7 @@
 import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/app_update_gate.dart';
+import '../../shared/widgets/rate_app_gate.dart';
 import '../../core/services/widget_service.dart';
 
 import 'dart:async';
@@ -11,9 +12,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/providers/audio_providers.dart';
 import '../../core/providers/coach_providers.dart';
 import '../../core/providers/goal_planner_providers.dart';
+import '../../core/providers/ota_update_providers.dart';
 import '../../core/providers/shield_providers.dart';
+import '../../core/providers/social_providers.dart';
 import '../../core/providers/study_providers.dart';
 import '../../core/providers/usage_providers.dart';
 import '../../core/providers/usage_stats_providers.dart';
@@ -65,17 +69,35 @@ class _AppShellState extends ConsumerState<AppShell>
     duration: Motion.base,
     value: 1,
   );
+  bool _otaBannerShown = false;
+  late final _otaService = ref.read(otaUpdateServiceProvider);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _otaService.updateReady.addListener(_onOtaUpdateReady);
     // A cold start can be a launch the block screen sent us: "open it anyway"
     // brings the app up so the pause can be shown.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_checkBlockedLaunch());
       _syncPipNudge();
+      _onOtaUpdateReady();
     });
+  }
+
+  void _onOtaUpdateReady() {
+    if (!mounted || _otaBannerShown) return;
+    if (!_otaService.isUpdateReady) return;
+    _otaBannerShown = true;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(context.tr('Update ready — restart app to apply')),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   /// Moves Pip's evening reminder to match today's study, so a day already
@@ -87,6 +109,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _otaService.updateReady.removeListener(_onOtaUpdateReady);
     WidgetsBinding.instance.removeObserver(this);
     _fade.dispose();
     super.dispose();
@@ -176,6 +199,17 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<TimerState>(timerProvider, (previous, next) {
+      if (previous == null || !previous.running) return;
+      final target = previous.targetEnd;
+      if (target == null || previous.phase == next.phase) return;
+      final now = DateTime.now();
+      if (!target.isAfter(now) &&
+          now.difference(target) < const Duration(seconds: 10) &&
+          ref.read(notificationsProvider).timerEndSound) {
+        unawaited(ref.read(timerChimeProvider).play());
+      }
+    });
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -239,7 +273,9 @@ class _AppShellState extends ConsumerState<AppShell>
         );
       },
       child: AppUpdateGate(
-        child: RepaintBoundary(child: widget.navigationShell),
+        child: RateAppGate(
+          child: RepaintBoundary(child: widget.navigationShell),
+        ),
       ),
     );
 
@@ -281,21 +317,13 @@ class _AppShellState extends ConsumerState<AppShell>
                               ),
                               child: DecoratedBox(
                                 key: const ValueKey('tablet-nav-pill'),
-                                decoration: ShapeDecoration(
-                                  color: cs.surfaceContainerLow,
-                                  shape: const StadiumBorder(),
-                                  shadows: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: isDark ? 0.32 : 0.10,
-                                      ),
-                                      blurRadius: 28,
-                                      offset: const Offset(0, 10),
-                                    ),
-                                  ],
+                                decoration: const ShapeDecoration(
+                                  shape: StadiumBorder(),
                                 ),
                                 child: GlassCard(
                                   shape: const StadiumBorder(),
+                                  blurSigma: 20,
+                                  forceBlur: true,
                                   child: NavigationRail(
                                     selectedIndex: selectedIndex,
                                     onDestinationSelected: _select,
@@ -373,21 +401,13 @@ class _AppShellState extends ConsumerState<AppShell>
                       child: RepaintBoundary(
                         child: DecoratedBox(
                           key: const ValueKey('nav-pill'),
-                          decoration: ShapeDecoration(
-                            shape: const StadiumBorder(),
-                            color: cs.surfaceContainerLow,
-                            shadows: [
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: isDark ? 0.34 : 0.11,
-                                ),
-                                blurRadius: 30,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
+                          decoration: const ShapeDecoration(
+                            shape: StadiumBorder(),
                           ),
                           child: GlassCard(
                             shape: const StadiumBorder(),
+                            blurSigma: 20,
+                            forceBlur: true,
                             child: NavigationBar(
                               height: 72,
                               backgroundColor: Colors.transparent,
