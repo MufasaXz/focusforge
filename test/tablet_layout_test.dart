@@ -248,7 +248,7 @@ void main() {
       },
     );
 
-    testWidgets('phone pill retains an opaque underlay during branch fades', (
+    testWidgets('phone pill keeps frosted glass shape during branch fades', (
       tester,
     ) async {
       usePhone(tester);
@@ -258,11 +258,10 @@ void main() {
         bar.onDestinationSelected!(index);
         for (var frame = 0; frame < 4; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
-          final underlay = tester.widget<DecoratedBox>(
+          final pill = tester.widget<DecoratedBox>(
             find.byKey(const ValueKey('nav-pill')),
           );
-          final decoration = underlay.decoration as ShapeDecoration;
-          expect(decoration.color!.a, 1);
+          final decoration = pill.decoration as ShapeDecoration;
           expect(decoration.shape, isA<StadiumBorder>());
           expect(find.byType(NavigationBar).hitTestable(), findsOneWidget);
         }

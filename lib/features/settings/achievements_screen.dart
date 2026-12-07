@@ -2,8 +2,6 @@ import '../../core/utils/format.dart';
 import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/glass_surface.dart';
 
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +11,7 @@ import '../../core/providers/social_providers.dart';
 import '../../shared/widgets/app_page.dart';
 import '../../shared/widgets/icon_badge.dart';
 import '../../shared/widgets/pressable.dart';
+import '../../shared/widgets/sheet_chrome.dart';
 import 'settings_support.dart';
 
 /// The badge cabinet.
@@ -381,18 +380,13 @@ void _openDetail(BuildContext context, Achievement badge) {
         Gap.lg,
         Gap.lg + MediaQuery.paddingOf(context).bottom,
       ),
-      // A modal sheet is one of the three places the redesign allows a real
-      // frosted blur: σ24 over a near-opaque tonal fill.
-      child: ClipRRect(
+      child: SheetSurface(
         borderRadius: BorderRadius.circular(Radii.hero),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-            ),
-            color: cs.surfaceContainerLow.withValues(alpha: 0.9),
-            child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+          ),
+          child: SingleChildScrollView(
               padding: const EdgeInsets.all(Gap.xl),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -496,8 +490,7 @@ void _openDetail(BuildContext context, Achievement badge) {
           ),
         ),
       ),
-    ),
-  );
+    );
 }
 
 /// Unlocks restored from a store that predates timestamp tracking have no real

@@ -117,10 +117,20 @@ class AppTheme {
       ),
 
       dialogTheme: DialogThemeData(
-        backgroundColor: cs.surfaceContainerHigh,
+        backgroundColor: cs.surfaceContainerHigh.withValues(alpha: 0.94),
         surfaceTintColor: Colors.transparent,
+        elevation: 16,
+        shadowColor: Colors.black.withValues(
+          alpha: brightness == Brightness.dark ? 0.35 : 0.14,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Radii.hero),
+          side: BorderSide(
+            color: brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: 0.06),
+            width: 0.75,
+          ),
         ),
       ),
 

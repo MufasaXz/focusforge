@@ -1,18 +1,14 @@
 import '../../core/localization/app_strings.dart';
 
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_theme.dart';
+import 'glass_surface.dart';
 import 'pressable.dart';
 
-/// Frosted bottom-sheet surface.
-///
-/// A sheet genuinely floats over the page, so its backdrop filter is one of
-/// the three the design allows — σ24. The radius is a parameter because the
-/// two shapes are both in use: a sheet that runs to the bottom edge rounds
-/// only its top corners, while an inset one rounds all four.
+/// Frosted bottom-sheet and dialog surface styled with BitChord's glass
+/// tokens: `saturate(220%) blur(24px)`, translucent fill, soft 40px shadow,
+/// and a crisp 0.5px inner hairline stroke.
 class SheetSurface extends StatelessWidget {
   const SheetSurface({
     super.key,
@@ -30,15 +26,56 @@ class SheetSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          color: cs.surfaceContainerLow.withValues(alpha: 0.9),
-          padding: padding,
-          child: child,
-        ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final fill = dark
+        ? Color.alphaBlend(
+            const Color(0xFF262628).withValues(alpha: 0.58),
+            cs.surfaceContainerLow,
+          )
+        : Color.alphaBlend(
+            const Color(0xFFF5F5F7).withValues(alpha: 0.55),
+            cs.surfaceContainerLow,
+          );
+    final stroke = dark
+        ? Colors.white.withValues(alpha: 0.22)
+        : Colors.black.withValues(alpha: 0.06);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.12),
+            blurRadius: 40,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: highContrast
+            ? Container(
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerLow,
+                  borderRadius: borderRadius,
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                padding: padding,
+                child: child,
+              )
+            : BackdropFilter(
+                filter: bitChordGlassFilter(24),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: fill.withValues(alpha: dark ? 0.72 : 0.78),
+                    borderRadius: borderRadius,
+                    border: Border.all(color: stroke, width: 0.5),
+                  ),
+                  padding: padding,
+                  child: child,
+                ),
+              ),
       ),
     );
   }

@@ -76,6 +76,17 @@ class ContentCard extends StatelessWidget {
   }
 }
 
+/// BitChord-inspired frosted-glass backdrop filter: `saturate(220%) blur(sigma)`.
+ui.ImageFilter bitChordGlassFilter(double sigma) => ui.ImageFilter.compose(
+  outer: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+  inner: const ColorFilter.matrix(<double>[
+    1.94488, -0.85824, -0.08664, 0, 0,
+    -0.25512, 1.34176, -0.08664, 0, 0,
+    -0.25512, -0.85824, 2.11336, 0, 0,
+    0, 0, 0, 1, 0,
+  ]),
+);
+
 /// Frosted material with a bright upper rim and a quiet lower shadow.
 /// Only the background is blurred; text, charts and taps stay crisp.
 ///
@@ -91,37 +102,63 @@ class GlassCard extends StatelessWidget {
     this.color,
     this.shape,
     this.clipBehavior = Clip.antiAlias,
+    this.blurSigma = 14,
+    this.forceBlur = false,
   });
 
   final Widget child;
   final Color? color;
   final ShapeBorder? shape;
   final Clip clipBehavior;
+  final double blurSigma;
+  final bool forceBlur;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final black = cs.surface == const Color(0xFF000000);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final blurEnabled = !highContrast && (forceBlur || !black);
     final edge =
         shape ??
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.card));
     final tint = color ?? cs.surfaceContainerLow;
+    final glassFill = !forceBlur
+        ? tint
+        : dark
+        ? Color.alphaBlend(
+            const Color(0xFF262628).withValues(alpha: 0.55),
+            tint,
+          )
+        : Color.alphaBlend(
+            const Color(0xFFF5F5F7).withValues(alpha: 0.52),
+            tint,
+          );
+    final topAlpha = highContrast
+        ? 1.0
+        : (forceBlur
+              ? (dark ? 0.68 : 0.72)
+              : (black ? 1.0 : (dark ? 0.78 : 0.94)));
+    final bottomAlpha = highContrast
+        ? 1.0
+        : (forceBlur
+              ? (dark ? 0.56 : 0.60)
+              : (black ? 1.0 : (dark ? 0.62 : 0.88)));
+
     return RepaintBoundary(
       child: Container(
         decoration: ShapeDecoration(
           shape: edge,
-          shadows: black
+          shadows: black && !forceBlur
               ? const []
               : [
-                  // By day the shadow takes the ink's own hue, so it reads as
-                  // the page's shade rather than as grey dirt under the card.
                   BoxShadow(
                     color: dark
-                        ? Colors.black.withValues(alpha: 0.20)
-                        : cs.onSurface.withValues(alpha: 0.07),
-                    blurRadius: 22,
-                    offset: const Offset(0, 8),
+                        ? Colors.black.withValues(alpha: forceBlur ? 0.24 : 0.20)
+                        : cs.onSurface.withValues(alpha: forceBlur ? 0.10 : 0.07),
+                    blurRadius: forceBlur ? 40 : 22,
+                    offset: Offset(0, forceBlur ? 10 : 8),
                   ),
                 ],
         ),
@@ -129,33 +166,43 @@ class GlassCard extends StatelessWidget {
           clipper: ShapeBorderClipper(shape: edge),
           clipBehavior: clipBehavior,
           child: BackdropFilter.grouped(
-            enabled: !black,
-            filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            enabled: blurEnabled,
+            filter: forceBlur
+                ? bitChordGlassFilter(blurSigma)
+                : ui.ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 shape: edge,
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  // By day the sheen is a breath, not a coat of white: the
-                  // card is already the lighter surface, and more white is
-                  // the glare the day theme exists to avoid.
                   colors: [
                     Color.alphaBlend(
-                      Colors.white.withValues(alpha: dark ? 0.065 : 0.18),
-                      tint,
-                    ).withValues(alpha: black ? 1 : (dark ? 0.78 : 0.94)),
-                    tint.withValues(alpha: black ? 1 : (dark ? 0.62 : 0.88)),
+                      Colors.white.withValues(
+                        alpha: forceBlur
+                            ? (dark ? 0.075 : 0.20)
+                            : (dark ? 0.065 : 0.18),
+                      ),
+                      glassFill,
+                    ).withValues(alpha: topAlpha),
+                    glassFill.withValues(alpha: bottomAlpha),
                   ],
                 ),
               ),
               child: CustomPaint(
                 foregroundPainter: _GlassEdge(
                   shape: edge,
-                  top: Colors.white.withValues(alpha: dark ? 0.16 : 0.70),
-                  bottom: cs.outlineVariant.withValues(
-                    alpha: dark ? 0.30 : 0.55,
-                  ),
+                  strokeWidth: forceBlur ? 0.75 : 1.0,
+                  top: forceBlur
+                      ? (dark
+                            ? Colors.white.withValues(alpha: 0.25)
+                            : Colors.white.withValues(alpha: 0.65))
+                      : Colors.white.withValues(alpha: dark ? 0.16 : 0.70),
+                  bottom: forceBlur
+                      ? (dark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.black.withValues(alpha: 0.06))
+                      : cs.outlineVariant.withValues(alpha: dark ? 0.30 : 0.55),
                 ),
                 child: Material(type: MaterialType.transparency, child: child),
               ),
@@ -172,20 +219,22 @@ class _GlassEdge extends CustomPainter {
     required this.shape,
     required this.top,
     required this.bottom,
+    this.strokeWidth = 1.0,
   });
 
   final ShapeBorder shape;
   final Color top;
   final Color bottom;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(0.5);
+    final rect = (Offset.zero & size).deflate(strokeWidth / 2);
     canvas.drawPath(
       shape.getOuterPath(rect),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
+        ..strokeWidth = strokeWidth
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -196,5 +245,8 @@ class _GlassEdge extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlassEdge old) =>
-      old.shape != shape || old.top != top || old.bottom != bottom;
+      old.shape != shape ||
+      old.top != top ||
+      old.bottom != bottom ||
+      old.strokeWidth != strokeWidth;
 }
