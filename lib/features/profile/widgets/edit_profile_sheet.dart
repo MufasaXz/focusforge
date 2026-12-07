@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/shell/app_shell.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/profile_moderation.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../shared/widgets/sheet_chrome.dart';
 import 'avatar_sheet.dart';
@@ -55,6 +56,12 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   /// a failure keeps the typed name and says so.
   Future<void> _save() async {
     if (_saving || !_valid) return;
+    final trimmed = _name.text.trim();
+    final issue = ProfileModeration.validateDisplayName(trimmed);
+    if (issue != null) {
+      setState(() => _error = context.tr(issue));
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -62,6 +69,17 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
     try {
       await ref.read(userProvider.notifier).setDisplayName(_name.text);
       if (mounted) Navigator.of(context).pop();
+    } on ProfileRestrictionException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = e.isCooldown
+              ? context.tr("You can change your name again in {0} days.", [
+                  e.daysLeft,
+                ])
+              : context.tr(e.message);
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -75,6 +93,18 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final user = ref.watch(userProvider);
+    final now = DateTime.now();
+    final remaining = user.onboardingComplete
+        ? ChangeRateLimit.remainingChanges(user.nameChangeHistory, now)
+        : ProfileModeration.maxChangesPerWindow;
+    final daysLeft = user.onboardingComplete
+        ? ChangeRateLimit.daysUntilNextChange(user.nameChangeHistory, now)
+        : 0;
+    final nameChanged = _name.text.trim() != user.displayName.trim();
+    final blockedByCooldown =
+        user.onboardingComplete && remaining == 0 && nameChanged;
+    final charCount = _name.text.trim().length;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         Gap.lg,
@@ -126,7 +156,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
                 controller: _name,
                 // The board and groups cap a display name at 60 characters;
                 // longer input is refused here rather than failing to publish.
-                maxLength: 60,
+                maxLength: ProfileModeration.maxDisplayNameLength,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.done,
                 style: Theme.of(context).textTheme.bodyLarge,
@@ -154,6 +184,34 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
                   ),
                 ),
               ),
+              const SizedBox(height: Gap.xs),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      remaining == 0
+                          ? context.tr(
+                              "Name locked · {0}d until next change",
+                              [daysLeft],
+                            )
+                          : context.tr(
+                              "{0} of {1} changes left (14-day cooldown)",
+                              [remaining, ProfileModeration.maxChangesPerWindow],
+                            ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: remaining == 0 ? cs.error : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '$charCount/${ProfileModeration.maxDisplayNameLength}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
               if (_error case final error?) ...[
                 const SizedBox(height: Gap.md),
                 Semantics(
@@ -167,7 +225,9 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
               ],
               const SizedBox(height: Gap.xl),
               FilledButton.icon(
-                onPressed: _valid && !_saving ? _save : null,
+                onPressed: _valid && !_saving && !blockedByCooldown
+                    ? _save
+                    : null,
                 icon: _saving
                     ? const SizedBox.square(
                         dimension: 18,

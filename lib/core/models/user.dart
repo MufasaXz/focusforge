@@ -216,6 +216,8 @@ class UserProfile {
     this.avatarPhoto,
     this.dailyGoalMinutes = 180,
     this.createdAt,
+    this.nameChangeHistory = const <int>[],
+    this.avatarChangeHistory = const <int>[],
   });
 
   final String uid;
@@ -240,6 +242,11 @@ class UserProfile {
 
   final int dailyGoalMinutes;
   final DateTime? createdAt;
+
+  /// Epoch-millisecond timestamps of recent display-name and avatar edits
+  /// used to enforce the 2-change / 14-day cooldown.
+  final List<int> nameChangeHistory;
+  final List<int> avatarChangeHistory;
 
   /// The name to greet the user by, or `''` when they never set one.
   ///
@@ -279,6 +286,8 @@ class UserProfile {
     bool clearAvatar = false,
     bool clearAvatarColor = false,
     DateTime? createdAt,
+    List<int>? nameChangeHistory,
+    List<int>? avatarChangeHistory,
   }) => UserProfile(
     uid: uid ?? this.uid,
     displayName: displayName ?? this.displayName,
@@ -294,6 +303,8 @@ class UserProfile {
     avatarPhoto: clearPhoto ? null : avatarPhoto ?? this.avatarPhoto,
     dailyGoalMinutes: dailyGoalMinutes ?? this.dailyGoalMinutes,
     createdAt: createdAt ?? this.createdAt,
+    nameChangeHistory: nameChangeHistory ?? this.nameChangeHistory,
+    avatarChangeHistory: avatarChangeHistory ?? this.avatarChangeHistory,
   );
 
   Map<String, dynamic> toJson() => {
@@ -308,6 +319,9 @@ class UserProfile {
     if (avatarPhoto != null) 'avatarPhoto': avatarPhoto,
     'dailyGoalMinutes': dailyGoalMinutes,
     'createdAt': createdAt?.millisecondsSinceEpoch,
+    if (nameChangeHistory.isNotEmpty) 'nameChangeHistory': nameChangeHistory,
+    if (avatarChangeHistory.isNotEmpty)
+      'avatarChangeHistory': avatarChangeHistory,
   };
 
   // Every field is guarded rather than cast: this runs inside bootstrap, where
@@ -324,6 +338,8 @@ class UserProfile {
     avatarPhoto: ProfilePhoto.valid(j['avatarPhoto']),
     dailyGoalMinutes: _intOr(j['dailyGoalMinutes'], 180),
     createdAt: _dateOrNull(j['createdAt']),
+    nameChangeHistory: _intList(j['nameChangeHistory']),
+    avatarChangeHistory: _intList(j['avatarChangeHistory']),
   );
 }
 
@@ -344,6 +360,14 @@ bool _boolOr(Object? value, bool fallback) => value is bool ? value : fallback;
 
 List<String> _strings(Object? value) => value is List
     ? value.whereType<String>().toList(growable: false)
+    : const [];
+
+List<int> _intList(Object? value) => value is List
+    ? value
+          .whereType<num>()
+          .where((n) => n.isFinite && n > 0)
+          .map((n) => n.toInt())
+          .toList(growable: false)
     : const [];
 
 DateTime? _dateOrNull(Object? value) {

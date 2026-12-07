@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/services/profile_photo.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/profile_moderation.dart';
 import '../../../core/models/user.dart';
 import '../../../core/models/study_avatar.dart';
 import '../../../core/providers/app_providers.dart';
@@ -51,6 +52,21 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
       );
       if (!mounted || ref.read(userProvider).uid != uid) return;
       await ref.read(userProvider.notifier).setPhoto(photo);
+    } on ProfileRestrictionException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.isCooldown
+                  ? context.tr(
+                      'You can change your avatar again in {0} days.',
+                      [e.daysLeft],
+                    )
+                  : context.tr(e.message),
+            ),
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -71,6 +87,21 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
     setState(() => _busy = true);
     try {
       await ref.read(userProvider.notifier).setStudyAvatar(avatar);
+    } on ProfileRestrictionException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.isCooldown
+                  ? context.tr(
+                      'You can change your avatar again in {0} days.',
+                      [e.daysLeft],
+                    )
+                  : context.tr(e.message),
+            ),
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -93,6 +124,14 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
     final selected = user.avatarPhoto == null
         ? StudyAvatar.fromId(user.avatarIcon)
         : null;
+    final now = DateTime.now();
+    final remaining = user.onboardingComplete
+        ? ChangeRateLimit.remainingChanges(user.avatarChangeHistory, now)
+        : ProfileModeration.maxChangesPerWindow;
+    final daysLeft = user.onboardingComplete
+        ? ChangeRateLimit.daysUntilNextChange(user.avatarChangeHistory, now)
+        : 0;
+    final canChangeAvatar = !user.onboardingComplete || remaining > 0;
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * .85,
@@ -123,6 +162,28 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
                               color: cs.onSurfaceVariant,
                             ),
                           ),
+                          if (user.onboardingComplete) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              remaining == 0
+                                  ? context.tr(
+                                      'Avatar locked · {0}d until next change',
+                                      [daysLeft],
+                                    )
+                                  : context.tr(
+                                      '{0} of {1} avatar changes left (14-day cooldown)',
+                                      [
+                                        remaining,
+                                        ProfileModeration.maxChangesPerWindow,
+                                      ],
+                                    ),
+                              style: tt.labelSmall?.copyWith(
+                                color: remaining == 0
+                                    ? cs.error
+                                    : cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -180,7 +241,7 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               key: ValueKey(avatar.id),
-                              onTap: unlocked && !_busy
+                              onTap: unlocked && !_busy && canChangeAvatar
                                   ? () => _select(avatar)
                                   : null,
                               child: Padding(
@@ -245,13 +306,15 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
                   spacing: Gap.sm,
                   children: [
                     TextButton.icon(
-                      onPressed: _busy ? null : _choosePhoto,
+                      onPressed: _busy || !canChangeAvatar
+                          ? null
+                          : _choosePhoto,
                       icon: const Icon(Icons.photo_library_outlined),
                       label: Text(context.tr('Use your photo')),
                     ),
                     if (user.avatarPhoto != null)
                       TextButton(
-                        onPressed: _busy
+                        onPressed: _busy || !canChangeAvatar
                             ? null
                             : () => _select(StudyAvatar.scout),
                         child: Text(context.tr('Remove photo')),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/app_theme.dart';
+import '../../core/models/profile_moderation.dart';
 import '../../core/providers/app_providers.dart';
 import '../../features/profile/widgets/avatar_sheet.dart';
 import '../../shared/widgets/pressable.dart';
@@ -29,6 +30,7 @@ class _ProfileStepState extends ConsumerState<ProfileStep> {
   late final TextEditingController _name = TextEditingController(
     text: ref.read(userProvider).displayName,
   );
+  String? _error;
 
   @override
   void initState() {
@@ -44,7 +46,7 @@ class _ProfileStepState extends ConsumerState<ProfileStep> {
   }
 
   void _onNameChanged() {
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _error = null);
   }
 
   /// No timezone database is bundled, so the IANA name is out of reach; the
@@ -65,7 +67,14 @@ class _ProfileStepState extends ConsumerState<ProfileStep> {
   Future<void> _commit() async {
     final notifier = ref.read(userProvider.notifier);
     final name = _name.text.trim();
-    if (name.isNotEmpty) await notifier.setDisplayName(name);
+    if (name.isNotEmpty) {
+      final issue = ProfileModeration.validateDisplayName(name);
+      if (issue != null) {
+        if (mounted) setState(() => _error = context.tr(issue));
+        return;
+      }
+      await notifier.setDisplayName(name);
+    }
 
     final timezone = _detectTimezone();
     final profile = ref.read(userProvider);
@@ -138,11 +147,20 @@ class _ProfileStepState extends ConsumerState<ProfileStep> {
             controller: _name,
             hint: context.tr("Your name"),
             icon: Icons.person_outline_rounded,
-            maxLength: 60,
+            maxLength: ProfileModeration.maxDisplayNameLength,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           ),
         ),
+        if (_error case final error?) ...[
+          const SizedBox(height: Gap.xs),
+          Text(
+            error,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: cs.error,
+            ),
+          ),
+        ],
         const SizedBox(height: Gap.sm),
         Stagger(
           index: 5,

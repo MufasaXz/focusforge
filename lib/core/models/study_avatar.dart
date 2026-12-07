@@ -3,17 +3,17 @@ import 'package:flutter/material.dart';
 /// Offline cosmetic rewards. These do not unlock permissions or paid features.
 /// Stable IDs reuse the existing avatar field and leaderboard wire format.
 enum StudyAvatar {
-  scout('Scout', 1, 0, Color(0xFFFFB65C), Color(0xFF302A52)),
-  ember('Ember Fox', 5, 1, Color(0xFFFF9C59), Color(0xFF3B2451)),
-  orbit('Orbit', 10, 2, Color(0xFFB3CBFF), Color(0xFF152C50)),
-  sage('Sage Owl', 15, 3, Color(0xFF9CE0C4), Color(0xFF183F40)),
-  nova('Nova Cat', 20, 4, Color(0xFFD4B6FF), Color(0xFF302155)),
-  ripple('Ripple', 25, 5, Color(0xFFFFADD2), Color(0xFF273F64)),
-  frost('Frost Wolf', 30, 1, Color(0xFFC6F1FF), Color(0xFF203F63)),
-  moss('Moss Dragon', 35, 6, Color(0xFFB7EA91), Color(0xFF203D32)),
-  eclipse('Eclipse', 40, 4, Color(0xFF7F9CE2), Color(0xFF171D36)),
-  sol('Sol Phoenix', 45, 3, Color(0xFFFFD16B), Color(0xFF602D40)),
-  zenith('Zenith', 50, 2, Color(0xFFEAE2FF), Color(0xFF37336B));
+  scout('Scout', 1, 0, Color(0xFFFFB65C), Color(0xFF23254A)),
+  ember('Ember Fox', 5, 1, Color(0xFFFF7A45), Color(0xFF3A1A36)),
+  orbit('Orbit', 10, 2, Color(0xFF8FB8FF), Color(0xFF102544)),
+  sage('Sage Owl', 15, 3, Color(0xFF7BE0B8), Color(0xFF143638)),
+  nova('Nova Cat', 20, 4, Color(0xFFC89CFF), Color(0xFF28194B)),
+  ripple('Ripple', 25, 5, Color(0xFFFF8EC4), Color(0xFF18365A)),
+  frost('Frost Wolf', 30, 6, Color(0xFFA2EAFF), Color(0xFF163252)),
+  moss('Moss Dragon', 35, 7, Color(0xFF9CE870), Color(0xFF183629)),
+  eclipse('Eclipse', 40, 8, Color(0xFF7496FF), Color(0xFF11152B)),
+  sol('Sol Phoenix', 45, 9, Color(0xFFFFC847), Color(0xFF4D1A2B)),
+  zenith('Zenith', 50, 10, Color(0xFFE7DAFF), Color(0xFF281F5C));
 
   const StudyAvatar(
     this.label,
