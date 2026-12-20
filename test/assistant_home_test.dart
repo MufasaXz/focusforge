@@ -170,6 +170,26 @@ void main() {
     expect(find.text(intro), findsNothing);
   });
 
+  testWidgets('a discovery thought opens the heatmap page', (tester) async {
+    await pumpHome(
+      tester,
+      memory: AssistantMemory(
+        lastSeen: DateTime.now(),
+        tipTurn: 1,
+        lastTipAt: DateTime.now().subtract(const Duration(minutes: 18)),
+      ),
+    );
+    await wait(tester, const Duration(seconds: 39));
+    final tip = find.text('Tap This week to see your busiest study days.');
+    expect(tip, findsOneWidget);
+    await tester.tap(tip);
+    await wait(tester, const Duration(seconds: 1));
+    expect(find.text('Study insights'), findsOneWidget);
+    await tester.tap(find.text('Month'));
+    await wait(tester, const Duration(seconds: 1));
+    expect(find.byType(Table), findsOneWidget);
+  });
+
   testWidgets('after a quiet spell Pip offers one useful tip', (tester) async {
     final container = await pumpHome(
       tester,

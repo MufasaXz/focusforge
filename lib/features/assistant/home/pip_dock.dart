@@ -130,12 +130,11 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     if (_active == active) return;
     _active = active;
     _tipTimer?.cancel();
-    if (active)
+    if (active) {
       _tipTimer = Timer.periodic(
         const Duration(minutes: 1),
         (_) => _maybeTip(),
       );
-    if (active) {
       _life.start();
       _restartIdle();
       _scheduleTodoUpdate();
@@ -268,8 +267,9 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     if (!_canOffer) return;
     final s = StudySnapshot.capture(ref.read);
     final last = s.memory.lastTipAt;
-    if (_quiet(s) || (last != null && s.now.difference(last) < _tipCooldown))
+    if (_quiet(s) || (last != null && s.now.difference(last) < _tipCooldown)) {
       return;
+    }
     final turn = s.memory.tipTurn;
     final tips = _brain.homeThoughts(s);
     if (tips.isEmpty) return;
@@ -281,8 +281,9 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
       if (await service.shouldPrompt()) {
         if (!_canOffer ||
             _quiet(StudySnapshot.capture(ref.read)) ||
-            ref.read(assistantMemoryProvider).tipTurn != turn)
+            ref.read(assistantMemoryProvider).tipTurn != turn) {
           return;
+        }
         tip = const BuddyPrompt(
           Copy('How’s FocusForge? Leave a review on Google Play.'),
           AssistantAction(Act.help),
@@ -315,10 +316,11 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
         final opened = await ref
             .read(ratePromptServiceProvider)
             .markRatedAndOpenStore();
-        if (!opened && mounted)
+        if (!opened && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Google Play is unavailable.')),
           );
+        }
       case PipDestination.share:
         try {
           await const MethodChannel('dev.focusforge/pip')
@@ -329,10 +331,11 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
               text: 'https://play.google.com/store/apps/details?id=dev.focusforge.focusforge',
             ),
           );
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Play Store link copied')),
             );
+          }
         }
     }
   }
