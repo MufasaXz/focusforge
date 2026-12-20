@@ -1,3 +1,4 @@
+import 'quick_answers.dart';
 import 'offline_language.dart';
 import 'offline_student_coach.dart';
 
@@ -92,6 +93,7 @@ abstract final class OfflineTutor {
         OfflineSafety.reply(input) != null) {
       return true;
     }
+    if (QuickAnswers.answer(input) != null) return true;
     input = OfflineLanguage.understand(input);
     final text = OfflineText.normalize(input);
     if (_followUps.contains(text)) return true;
@@ -226,6 +228,8 @@ abstract final class OfflineTutor {
         ),
       );
     }
+    if (QuickAnswers.answer(input) case final answer?)
+      return OfflineTurn(_text(answer));
     final coaching = OfflineStudentCoach.reply(input, s);
     if (coaching != null) return OfflineTurn(coaching);
     input = OfflineLanguage.understand(input);
