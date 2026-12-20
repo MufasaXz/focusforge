@@ -57,11 +57,16 @@ class TodayTodos extends ConsumerWidget {
       color: Colors.transparent,
       child: Column(
         children: [
+          if (compact)
+            const Padding(
+              padding: EdgeInsets.only(top: 20, bottom: 10),
+              child: Divider(height: 1),
+            ),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Today’s to-dos',
+                  'To-dos',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -73,7 +78,7 @@ class TodayTodos extends ConsumerWidget {
             ],
           ),
           for (final (i, entry) in entries.indexed) ...[
-            if (i > 0)
+            if (!compact && i > 0)
               const FractionallySizedBox(
                 widthFactor: .8,
                 child: Divider(height: 1),
@@ -138,6 +143,11 @@ class TodayTodos extends ConsumerWidget {
               },
             ),
           ],
+          if (compact)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Divider(height: 1),
+            ),
         ],
       ),
     );

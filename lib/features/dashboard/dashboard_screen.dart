@@ -238,8 +238,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ringKey: targets.ring,
               onFocus: _startFocusing,
             ),
-          const TodayTodos(compact: true),
           const UsageAccessCard(),
+          const TodayTodos(compact: true),
         ];
         // The week, by subject, once there is study to draw — and today's
         // screen time under it, once the phone shares it.
