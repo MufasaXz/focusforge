@@ -741,8 +741,8 @@ final groupPublisherProvider = Provider<void>((ref) {
 });
 
 // -- Leaderboard -------------------------------------------------------------
-bool _ownsBoardTime(Ref ref, String owner) {
-  final uid = ref.watch(userProvider.select((user) => user.uid));
+bool _ownsBoardTime(Ref ref, String owner, {String? account}) {
+  final uid = account ?? ref.watch(userProvider.select((user) => user.uid));
   final store = ref.read(localStoreProvider);
   final historyOwner =
       store.getString(StoreKeys.achievementHistoryOwner) ?? uid;
@@ -853,7 +853,10 @@ final leaderboardProvider = Provider<List<LeaderboardEntry>>((ref) {
     for (final row in combined)
       LeaderboardEntry(
         uid: row.uid,
-        name: row.uid == myUid
+        name:
+            row.uid == myUid &&
+                profile.uid == myUid &&
+                profile.displayName.trim().isNotEmpty
             ? cappedDisplayName(profile.displayName)
             : row.name,
         hours: row.minutes / 60,
@@ -894,6 +897,7 @@ final leaderboardServiceProvider = Provider<LeaderboardService>((ref) {
           FirebaseLeaderboardService.isSupported
       ? FirebaseLeaderboardService(
           localMinutesBefore: (timestamp) {
+            final account = ref.read(userProvider).uid;
             final day = ref.read(focusCalendarDateProvider);
             final start = DateTime(
               day.year,
@@ -905,7 +909,7 @@ final leaderboardServiceProvider = Provider<LeaderboardService>((ref) {
                 .where(
                   (s) =>
                       s.completed &&
-                      _ownsBoardTime(ref, s.ownerUid) &&
+                      _ownsBoardTime(ref, s.ownerUid, account: account) &&
                       !s.startedAt.isBefore(start) &&
                       s.startedAt.millisecondsSinceEpoch <= timestamp,
                 )
