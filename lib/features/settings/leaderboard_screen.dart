@@ -122,6 +122,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     }
 
     final board = ref.watch(leaderboardProvider);
+    final sampleCount = board
+        .where((e) => e.uid.startsWith('community-'))
+        .length;
     final myRow = ref.watch(myRankProvider);
     final optedIn = ref.watch(boardOptInProvider);
     final available = ref.watch(leaderboardServiceProvider).available;
@@ -188,7 +191,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
               ),
               if (board.isNotEmpty)
                 Text(
-                  context.tr("{0} focusing", [board.length]),
+                  context.tr("{0} focusing", [board.length - sampleCount]),
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -196,6 +199,14 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             ],
           ),
           const SizedBox(height: Gap.md),
+          if (sampleCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gap.md),
+              child: Text(
+                'Standings include $sampleCount simulated practice profiles, marked Demo.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           if (!available)
             const _NoBackendCard()
           else ...[
@@ -391,7 +402,9 @@ class _BoardRowTile extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            entry.name,
+            entry.uid.startsWith('community-')
+                ? 'Demo · ${entry.name}'
+                : entry.name,
             maxLines: compact ? 2 : 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(
@@ -580,7 +593,9 @@ class _PodiumSeat extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
             child: Text(
-              entry.name,
+              entry.uid.startsWith('community-')
+                  ? 'Demo · ${entry.name}'
+                  : entry.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
