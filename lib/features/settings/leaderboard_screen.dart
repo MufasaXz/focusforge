@@ -203,7 +203,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             Padding(
               padding: const EdgeInsets.only(bottom: Gap.md),
               child: Text(
-                'Standings include $sampleCount simulated practice profiles, marked Demo.',
+                'Standings include $sampleCount simulated practice profiles.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -402,9 +402,7 @@ class _BoardRowTile extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            entry.uid.startsWith('community-')
-                ? 'Demo · ${entry.name}'
-                : entry.name,
+            entry.name,
             maxLines: compact ? 2 : 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(
@@ -593,9 +591,7 @@ class _PodiumSeat extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
             child: Text(
-              entry.uid.startsWith('community-')
-                  ? 'Demo · ${entry.name}'
-                  : entry.name,
+              entry.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
