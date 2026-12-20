@@ -1,18 +1,39 @@
 import 'dart:math' as math;
 
+import 'level_frame.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/models/study_avatar.dart';
 
 /// Original vector portraits, drawn locally at any pixel density.
 class StudyPortrait extends StatelessWidget {
-  const StudyPortrait({super.key, required this.avatar, this.size = 80});
+  const StudyPortrait({
+    super.key,
+    required this.avatar,
+    this.size = 80,
+    this.framed = false,
+    this.animate = false,
+  });
+  final bool framed;
+  final bool animate;
   final StudyAvatar avatar;
   final double size;
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: ClipOval(child: CustomPaint(painter: StudyPortraitPainter(avatar))),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Padding(
+          padding: EdgeInsets.all(framed ? size * .10 : 0),
+          child: ClipOval(
+            child: CustomPaint(painter: StudyPortraitPainter(avatar)),
+          ),
+        ),
+        if (framed) LevelFrame(level: avatar.unlockLevel, animate: animate),
+      ],
+    ),
   );
 }
 
@@ -146,10 +167,26 @@ class StudyPortraitPainter extends CustomPainter {
         // Swept ears with blazing tips.
         shape(const [Offset(21, 46), Offset(18, 15), Offset(42, 32)], c);
         shape(const [Offset(79, 46), Offset(82, 15), Offset(58, 32)], c);
-        shape(const [Offset(19, 25), Offset(18, 15), Offset(28, 22)], const Color(0xFFFFD166));
-        shape(const [Offset(81, 25), Offset(82, 15), Offset(72, 22)], const Color(0xFFFFD166));
-        shape(const [Offset(25, 37), Offset(24, 22), Offset(37, 33)], const Color(0xFF2B142C));
-        shape(const [Offset(75, 37), Offset(76, 22), Offset(63, 33)], const Color(0xFF2B142C));
+        shape(const [
+          Offset(19, 25),
+          Offset(18, 15),
+          Offset(28, 22),
+        ], const Color(0xFFFFD166));
+        shape(const [
+          Offset(81, 25),
+          Offset(82, 15),
+          Offset(72, 22),
+        ], const Color(0xFFFFD166));
+        shape(const [
+          Offset(25, 37),
+          Offset(24, 22),
+          Offset(37, 33),
+        ], const Color(0xFF2B142C));
+        shape(const [
+          Offset(75, 37),
+          Offset(76, 22),
+          Offset(63, 33),
+        ], const Color(0xFF2B142C));
         oval(const Rect.fromLTWH(21, 30, 58, 46), c);
         // Cheek ruff & muzzle.
         shape(const [
@@ -166,12 +203,20 @@ class StudyPortraitPainter extends CustomPainter {
         oval(const Rect.fromLTWH(29, 42, 16, 11), const Color(0xFF3E1929));
         oval(const Rect.fromLTWH(55, 42, 16, 11), const Color(0xFF3E1929));
         for (final x in [37.0, 63.0]) {
-          oval(Rect.fromCenter(center: Offset(x, 47.5), width: 8, height: 6.5), const Color(0xFFFFD36B));
+          oval(
+            Rect.fromCenter(center: Offset(x, 47.5), width: 8, height: 6.5),
+            const Color(0xFFFFD36B),
+          );
           circle(x, 47.5, 2.2, ink);
           circle(x + 1.4, 46, 1.1, Colors.white);
         }
         // Flame mark on forehead.
-        shape(const [Offset(50, 32), Offset(54, 40), Offset(50, 44), Offset(46, 40)], const Color(0xFFFFD166));
+        shape(const [
+          Offset(50, 32),
+          Offset(54, 40),
+          Offset(50, 44),
+          Offset(46, 40),
+        ], const Color(0xFFFFD166));
         shape(const [Offset(46, 65), Offset(54, 65), Offset(50, 70)], ink);
         line(const [Offset(50, 70), Offset(47, 74)], ink, 1.4);
         line(const [Offset(50, 70), Offset(53, 74)], ink, 1.4);
@@ -236,14 +281,26 @@ class StudyPortraitPainter extends CustomPainter {
               ..strokeWidth = 1.9,
           );
         }
-        line(const [Offset(49, 48), Offset(51, 48)], const Color(0xFFD9B26F), 1.9);
+        line(
+          const [Offset(49, 48), Offset(51, 48)],
+          const Color(0xFFD9B26F),
+          1.9,
+        );
         // Crescent brow mark.
         circle(50, 32, 3.6, accent);
         circle(51.5, 31, 3, c);
         // Beak & scalloped plumage.
-        shape(const [Offset(45, 58), Offset(55, 58), Offset(50, 68)], const Color(0xFFF2AA4C));
+        shape(const [
+          Offset(45, 58),
+          Offset(55, 58),
+          Offset(50, 68),
+        ], const Color(0xFFF2AA4C));
         for (final x in [39.0, 50.0, 61.0]) {
-          line([Offset(x - 3, 73), Offset(x, 76), Offset(x + 3, 73)], cream, 1.5);
+          line(
+            [Offset(x - 3, 73), Offset(x, 76), Offset(x + 3, 73)],
+            cream,
+            1.5,
+          );
         }
 
       case 4: // Nova Cat (Lvl 20): Cosmic lynx with tufted ears & star brow.
@@ -252,19 +309,45 @@ class StudyPortraitPainter extends CustomPainter {
         shape(const [Offset(78, 46), Offset(80, 14), Offset(57, 33)], c);
         line(const [Offset(20, 14), Offset(18, 9)], accent, 2);
         line(const [Offset(80, 14), Offset(82, 9)], accent, 2);
-        shape(const [Offset(27, 35), Offset(25, 22), Offset(37, 33)], const Color(0xFF47257A));
-        shape(const [Offset(73, 35), Offset(75, 22), Offset(63, 33)], const Color(0xFF47257A));
+        shape(const [
+          Offset(27, 35),
+          Offset(25, 22),
+          Offset(37, 33),
+        ], const Color(0xFF47257A));
+        shape(const [
+          Offset(73, 35),
+          Offset(75, 22),
+          Offset(63, 33),
+        ], const Color(0xFF47257A));
         oval(const Rect.fromLTWH(22, 29, 56, 50), c);
         // Cosmic third-eye star & cheek tufts.
         star(50, 38, 4.6, const Color(0xFFFFE082));
         for (final x in [37.0, 63.0]) {
-          oval(Rect.fromCenter(center: Offset(x, 53), width: 12, height: 8.5), ink);
-          oval(Rect.fromCenter(center: Offset(x, 53), width: 3.4, height: 6.8), const Color(0xFF7CF7FF));
+          oval(
+            Rect.fromCenter(center: Offset(x, 53), width: 12, height: 8.5),
+            ink,
+          );
+          oval(
+            Rect.fromCenter(center: Offset(x, 53), width: 3.4, height: 6.8),
+            const Color(0xFF7CF7FF),
+          );
           circle(x + 1, 51, 1.1, Colors.white);
         }
-        shape(const [Offset(46, 62), Offset(54, 62), Offset(50, 66)], const Color(0xFFFF9BD2));
-        line(const [Offset(50, 66), Offset(46, 69.5), Offset(43, 68.5)], ink, 1.5);
-        line(const [Offset(50, 66), Offset(54, 69.5), Offset(57, 68.5)], ink, 1.5);
+        shape(const [
+          Offset(46, 62),
+          Offset(54, 62),
+          Offset(50, 66),
+        ], const Color(0xFFFF9BD2));
+        line(
+          const [Offset(50, 66), Offset(46, 69.5), Offset(43, 68.5)],
+          ink,
+          1.5,
+        );
+        line(
+          const [Offset(50, 66), Offset(54, 69.5), Offset(57, 68.5)],
+          ink,
+          1.5,
+        );
         // Starlight whiskers.
         line(const [Offset(18, 58), Offset(33, 60)], accent, 1.5);
         line(const [Offset(20, 64), Offset(33, 64)], accent, 1.5);
@@ -298,7 +381,10 @@ class StudyPortraitPainter extends CustomPainter {
         for (final x in [37.0, 63.0]) {
           circle(x, 51, 4.4, ink);
           circle(x + 1.2, 49.5, 1.5, Colors.white);
-          oval(Rect.fromCenter(center: Offset(x, 60.5), width: 10.5, height: 4.5), const Color(0xFFFF5C93));
+          oval(
+            Rect.fromCenter(center: Offset(x, 60.5), width: 10.5, height: 4.5),
+            const Color(0xFFFF5C93),
+          );
         }
         canvas.drawArc(
           const Rect.fromLTWH(42, 58, 16, 10),
@@ -314,8 +400,16 @@ class StudyPortraitPainter extends CustomPainter {
 
       case 6: // Frost Wolf (Lvl 30): Glacial alpha wolf with ice shards.
         // Frost shards rising behind shoulders.
-        shape(const [Offset(16, 74), Offset(13, 56), Offset(23, 66)], const Color(0xFFC8F7FF));
-        shape(const [Offset(84, 74), Offset(87, 56), Offset(77, 66)], const Color(0xFFC8F7FF));
+        shape(const [
+          Offset(16, 74),
+          Offset(13, 56),
+          Offset(23, 66),
+        ], const Color(0xFFC8F7FF));
+        shape(const [
+          Offset(84, 74),
+          Offset(87, 56),
+          Offset(77, 66),
+        ], const Color(0xFFC8F7FF));
         // Angular wolf ears.
         shape(const [Offset(22, 46), Offset(19, 14), Offset(41, 31)], shade);
         shape(const [Offset(78, 46), Offset(81, 14), Offset(59, 31)], shade);
@@ -344,8 +438,18 @@ class StudyPortraitPainter extends CustomPainter {
           Offset(34, 73),
         ], cream);
         // Fierce icy eyes.
-        shape(const [Offset(31, 47), Offset(42, 49), Offset(39, 53), Offset(32, 51)], const Color(0xFF143554));
-        shape(const [Offset(69, 47), Offset(58, 49), Offset(61, 53), Offset(68, 51)], const Color(0xFF143554));
+        shape(const [
+          Offset(31, 47),
+          Offset(42, 49),
+          Offset(39, 53),
+          Offset(32, 51),
+        ], const Color(0xFF143554));
+        shape(const [
+          Offset(69, 47),
+          Offset(58, 49),
+          Offset(61, 53),
+          Offset(68, 51),
+        ], const Color(0xFF143554));
         circle(37, 50, 2.2, const Color(0xFF7AF2FF));
         circle(63, 50, 2.2, const Color(0xFF7AF2FF));
         shape(const [Offset(45, 65), Offset(55, 65), Offset(50, 71)], ink);
@@ -353,19 +457,55 @@ class StudyPortraitPainter extends CustomPainter {
 
       case 7: // Moss Dragon (Lvl 35): Ancient forest wyrmling with obsidian horns.
         // Curved horns.
-        shape(const [Offset(27, 39), Offset(20, 14), Offset(32, 23), Offset(38, 31)], cream);
-        shape(const [Offset(73, 39), Offset(80, 14), Offset(68, 23), Offset(62, 31)], cream);
+        shape(const [
+          Offset(27, 39),
+          Offset(20, 14),
+          Offset(32, 23),
+          Offset(38, 31),
+        ], cream);
+        shape(const [
+          Offset(73, 39),
+          Offset(80, 14),
+          Offset(68, 23),
+          Offset(62, 31),
+        ], cream);
         // Leafy dragon ear fins.
-        shape(const [Offset(24, 41), Offset(10, 34), Offset(15, 53), Offset(27, 57)], shade);
-        shape(const [Offset(76, 41), Offset(90, 34), Offset(85, 53), Offset(73, 57)], shade);
+        shape(const [
+          Offset(24, 41),
+          Offset(10, 34),
+          Offset(15, 53),
+          Offset(27, 57),
+        ], shade);
+        shape(const [
+          Offset(76, 41),
+          Offset(90, 34),
+          Offset(85, 53),
+          Offset(73, 57),
+        ], shade);
         oval(const Rect.fromLTWH(23, 28, 54, 48), c);
         // Jade diamond forehead gem.
-        shape(const [Offset(50, 28), Offset(56, 36), Offset(50, 44), Offset(44, 36)], const Color(0xFF47F5B4));
-        shape(const [Offset(50, 31), Offset(53, 36), Offset(50, 41), Offset(47, 36)], Colors.white.withValues(alpha: .7));
+        shape(const [
+          Offset(50, 28),
+          Offset(56, 36),
+          Offset(50, 44),
+          Offset(44, 36),
+        ], const Color(0xFF47F5B4));
+        shape(const [
+          Offset(50, 31),
+          Offset(53, 36),
+          Offset(50, 41),
+          Offset(47, 36),
+        ], Colors.white.withValues(alpha: .7));
         // Golden dragon eyes.
         for (final x in [37.0, 63.0]) {
-          oval(Rect.fromCenter(center: Offset(x, 49), width: 9, height: 10), ink);
-          oval(Rect.fromCenter(center: Offset(x, 49), width: 3.5, height: 7), const Color(0xFFFFD866));
+          oval(
+            Rect.fromCenter(center: Offset(x, 49), width: 9, height: 10),
+            ink,
+          );
+          oval(
+            Rect.fromCenter(center: Offset(x, 49), width: 3.5, height: 7),
+            const Color(0xFFFFD866),
+          );
           circle(x + 1, 47, 1.3, Colors.white);
         }
         // Armored broad snout.
@@ -428,8 +568,16 @@ class StudyPortraitPainter extends CustomPainter {
             ).createShader(const Rect.fromLTWH(18, 14, 64, 64)),
         );
         // Flame wing shoulders.
-        shape(const [Offset(16, 86), Offset(24, 65), Offset(42, 82)], const Color(0xFFFF6B3D));
-        shape(const [Offset(84, 86), Offset(76, 65), Offset(58, 82)], const Color(0xFFFF6B3D));
+        shape(const [
+          Offset(16, 86),
+          Offset(24, 65),
+          Offset(42, 82),
+        ], const Color(0xFFFF6B3D));
+        shape(const [
+          Offset(84, 86),
+          Offset(76, 65),
+          Offset(58, 82),
+        ], const Color(0xFFFF6B3D));
         // Sweeping three-plume fire crest.
         shape(const [
           Offset(24, 42),
@@ -457,7 +605,11 @@ class StudyPortraitPainter extends CustomPainter {
           circle(x + 1.2, 49.5, 1.5, Colors.white);
         }
         // Gilded hooked beak.
-        shape(const [Offset(45, 57), Offset(55, 57), Offset(50, 70)], const Color(0xFFFF9124));
+        shape(const [
+          Offset(45, 57),
+          Offset(55, 57),
+          Offset(50, 70),
+        ], const Color(0xFFFF9124));
         star(50, 22, 3.2, const Color(0xFFFFF4B8));
 
       case 10: // Zenith (Lvl 50): Apex mythic astral sovereign with crown & satellites.
@@ -494,7 +646,11 @@ class StudyPortraitPainter extends CustomPainter {
         // Orbiting satellite gems.
         circle(18, 61, 3.5, const Color(0xFFFFDF85));
         circle(82, 37, 3.5, const Color(0xFF96F7FF));
-        round(const Rect.fromLTWH(42, 71, 16, 4.5), 2.2, const Color(0xFFFFDF85));
+        round(
+          const Rect.fromLTWH(42, 71, 16, 4.5),
+          2.2,
+          const Color(0xFFFFDF85),
+        );
     }
 
     // Expedition rank pip on the collar.

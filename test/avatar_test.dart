@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:focusforge/app/theme/app_theme.dart';
 import 'package:focusforge/core/models/user.dart';
 import 'package:focusforge/core/models/study_avatar.dart';
+import 'package:focusforge/shared/widgets/avatars/level_frame.dart';
 import 'package:focusforge/core/providers/app_providers.dart';
 import 'package:focusforge/core/services/local_store.dart';
 import 'package:focusforge/core/services/leaderboard_service.dart';
@@ -43,6 +44,31 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'high level frames animate only when active and motion is allowed',
+    (tester) async {
+      Widget frame(int level, {bool reduce = false, bool animate = true}) =>
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: reduce),
+            child: Center(
+              child: SizedBox.square(
+                dimension: 80,
+                child: LevelFrame(level: level, animate: animate),
+              ),
+            ),
+          );
+      await tester.pumpWidget(frame(25));
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(frame(45));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pumpWidget(frame(50, reduce: true));
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(frame(50, animate: false));
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
 
   test('a starter and every five-level milestone have distinct stable IDs', () {
     expect(StudyAvatar.values.map((a) => a.unlockLevel), [

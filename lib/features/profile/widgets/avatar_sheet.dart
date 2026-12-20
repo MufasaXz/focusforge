@@ -1,6 +1,6 @@
 import '../../../core/localization/app_strings.dart';
 
-import 'dart:math' as math;
+import '../../../shared/widgets/avatars/level_frame.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -250,10 +250,12 @@ class _AvatarSheetState extends ConsumerState<AvatarSheet> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Opacity(
-                                      opacity: unlocked ? 1 : .55,
+                                      opacity: unlocked ? 1 : .77,
                                       child: StudyPortrait(
                                         avatar: avatar,
                                         size: 78,
+                                        framed: true,
+                                        animate: unlocked,
                                       ),
                                     ),
                                     const SizedBox(height: Gap.sm),
@@ -385,7 +387,6 @@ class AvatarDisc extends StatelessWidget {
     final onColor = cs.onPrimaryContainer;
     final icon = user.avatarIcon;
     final photo = ProfilePhoto.bytes(user.avatarPhoto);
-    final tier = (level.clamp(1, GamificationStats.maxLevel) - 1) ~/ 10;
 
     final label = user.displayName.trim().isEmpty
         ? context.tr("Profile avatar")
@@ -428,9 +429,7 @@ class AvatarDisc extends StatelessWidget {
             ),
             if (frame)
               Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(painter: _AvatarFrame(tier: tier)),
-                ),
+                child: LevelFrame(level: level, animate: size >= 54),
               ),
             if (editable)
               Positioned(
@@ -456,58 +455,4 @@ class AvatarDisc extends StatelessWidget {
       ),
     );
   }
-}
-
-class _AvatarFrame extends CustomPainter {
-  const _AvatarFrame({required this.tier});
-
-  final int tier;
-
-  static const _colors = [
-    Color(0xFFB77B51),
-    Color(0xFF91A6BB),
-    Color(0xFFD4A437),
-    Color(0xFF39A880),
-    Color(0xFF8C83E8),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - 2;
-    final color = _colors[tier];
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = tier == 0 ? 2 : 2.5;
-    if (tier == 4) {
-      paint.shader = const SweepGradient(
-        colors: [Color(0xFF8C83E8), Color(0xFF6ED5E0), Color(0xFF8C83E8)],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    }
-    canvas.drawCircle(center, radius, paint);
-    if (tier > 0) {
-      paint.strokeWidth = 1;
-      canvas.drawCircle(center, radius - 4, paint);
-    }
-    if (tier > 1) {
-      paint
-        ..style = PaintingStyle.fill
-        ..shader = null;
-      final count = tier == 2
-          ? 4
-          : tier == 3
-          ? 8
-          : 12;
-      for (var i = 0; i < count; i++) {
-        final angle = i * math.pi * 2 / count - math.pi / 2;
-        final point =
-            center + Offset(math.cos(angle), math.sin(angle)) * radius;
-        canvas.drawCircle(point, tier == 4 ? 2.3 : 1.7, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_AvatarFrame oldDelegate) => oldDelegate.tier != tier;
 }

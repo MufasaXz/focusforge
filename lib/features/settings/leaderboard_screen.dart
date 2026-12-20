@@ -1031,6 +1031,7 @@ class _BoardAvatar extends StatelessWidget {
         entry.avatarPhoto == null) {
       return StudyPortrait(
         avatar: StudyAvatar.forProfile(entry.avatarIcon, entry.level ?? 1),
+        framed: true,
         size: radius * 2,
       );
     }
