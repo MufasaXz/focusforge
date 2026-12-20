@@ -1,3 +1,4 @@
+import 'widgets/today_todos.dart';
 import '../../core/localization/app_strings.dart';
 
 import 'dart:async';
@@ -237,6 +238,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ringKey: targets.ring,
               onFocus: _startFocusing,
             ),
+          const TodayTodos(compact: true),
           const UsageAccessCard(),
         ];
         // The week, by subject, once there is study to draw — and today's

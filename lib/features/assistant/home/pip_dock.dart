@@ -1,3 +1,5 @@
+import '../../../core/providers/todo_providers.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -407,6 +409,38 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(todoProgressProvider, (old, next) {
+      if (old == null || next.isEmpty || !_active) return;
+      String? message;
+      if (next.length > old.length && next.last.task.subject != null) {
+        message =
+            'Today’s to-do looks interesting! Tag your subject when you start.';
+      } else {
+        for (final progress in next) {
+          final before = old.where((e) => e.task == progress.task).firstOrNull;
+          if (before == null || before.complete || progress.message == null)
+            continue;
+          if (progress.complete ||
+              progress.minutes ~/ 30 > before.minutes ~/ 30) {
+            final name = ref
+                .read(subjectsProvider)
+                .where((s) => s.id == progress.task.subject)
+                .firstOrNull
+                ?.name;
+            if (name != null) message = '$name · ${progress.message}';
+            break;
+          }
+        }
+      }
+      if (message != null) {
+        final prompt = BuddyPrompt(
+          Copy.raw(message),
+          const AssistantAction(Act.subjectStats),
+          happy: true,
+        );
+        _after(const Duration(milliseconds: 500), () => _show(prompt));
+      }
+    });
     final media = MediaQuery.of(context);
     final cs = Theme.of(context).colorScheme;
     final reduce = MediaQuery.disableAnimationsOf(context);

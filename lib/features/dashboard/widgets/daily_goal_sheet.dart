@@ -1,3 +1,4 @@
+import 'today_todos.dart';
 import '../../../core/localization/app_strings.dart';
 
 import 'dart:math' as math;
@@ -149,6 +150,7 @@ class _FocusGoalSheetState extends ConsumerState<_FocusGoalSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SheetHandle(),
+              const TodayTodos(),
               const SizedBox(height: Gap.lg),
               Text(context.tr("Set your daily goal"), style: tt.titleLarge),
               const SizedBox(height: Gap.xs),

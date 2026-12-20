@@ -89,8 +89,19 @@ final activeSubjectGoalMinutesProvider = Provider<Map<String, int>>((ref) {
   final plan = ref.watch(activeFocusGoalProvider);
   if (plan == null) return const {};
   final date = ref.watch(focusCalendarDateProvider);
-  final from = plan.periodStart(date);
-  final until = plan.periodEnd(date);
+  return _subjectMinutes(ref, plan.periodStart(date), plan.periodEnd(date));
+});
+
+final todaySubjectMinutesProvider = Provider<Map<String, int>>((ref) {
+  final date = ref.watch(focusCalendarDateProvider);
+  return _subjectMinutes(
+    ref,
+    date,
+    DateTime(date.year, date.month, date.day + 1),
+  );
+});
+
+Map<String, int> _subjectMinutes(Ref ref, DateTime from, DateTime until) {
   final totals = <String, int>{};
   for (final session in ref.watch(sessionsProvider)) {
     if (!session.completed ||
@@ -124,7 +135,7 @@ final activeSubjectGoalMinutesProvider = Provider<Map<String, int>>((ref) {
     }
   }
   return Map.unmodifiable(totals);
-});
+}
 
 final activeFocusGoalSecondsProvider = Provider<int>((ref) {
   final plan = ref.watch(activeFocusGoalProvider);
