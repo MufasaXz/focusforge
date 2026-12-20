@@ -161,6 +161,12 @@ class _GoalRingPainter extends CustomPainter {
     final radius = (size.shortestSide - stroke) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
     final sweep = 2 * math.pi * math.min(1.0, value);
+    final extra = (value - 1).clamp(0.0, 1.0);
+    final arc = 2 * math.pi * extra;
+    final fade = Curves.easeOut.transform(
+      (arc * radius / stroke).clamp(0.0, 1.0),
+    );
+    const gold = Color(0xffffce57);
     final lit = Color.lerp(tick, colors.first, .85)!;
 
     // Fine inner markers make small gains easy to judge. The ones the fill
@@ -173,7 +179,9 @@ class _GoalRingPainter extends CustomPainter {
         center + direction * (radius - stroke - (i % 4 == 0 ? 6 : 3)),
         center + direction * (radius - stroke),
         Paint()
-          ..color = passed ? lit : tick
+          ..color = passed
+              ? Color.lerp(lit, gold, ((extra * 48 - i) * 2).clamp(0.0, 1.0))!
+              : tick
           ..strokeWidth = i % 4 == 0 ? 1.6 : 1
           ..strokeCap = StrokeCap.round,
       );
@@ -197,7 +205,11 @@ class _GoalRingPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5 * (1 - out) + 0.5
-          ..color = colors.first.withValues(alpha: 0.55 * (1 - out)),
+          ..color = Color.lerp(
+            colors.first,
+            gold,
+            fade,
+          )!.withValues(alpha: 0.55 * (1 - out)),
       );
     }
 
@@ -230,33 +242,39 @@ class _GoalRingPainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: .28),
     );
 
-    if (value > 1) {
-      final fraction = (value - 1).clamp(0.0, 1.0);
-      final arc = 2 * math.pi * fraction;
-      const gold = Color(0xffffd54a);
+    if (extra > 0) {
+      // A sweep shader wraps at twelve and splits the round start cap.
+      // Use a continuous radial bevel instead, and ease in the first few pixels.
       final brush = Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = stroke
-        ..color = gold.withValues(alpha: .52)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * .48);
+        ..color = gold.withValues(alpha: .5 * fade)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * .46);
       canvas.drawArc(rect, _start, arc, false, brush);
+      final outer = radius + stroke / 2;
       brush
         ..maskFilter = null
-        ..color = gold
-        ..shader = SweepGradient(
-          transform: const GradientRotation(_start),
-          endAngle: arc,
-          colors: const [Color(0xffffb823), gold, Color(0xffffed92)],
-        ).createShader(rect);
+        ..color = Colors.white.withValues(alpha: fade)
+        ..shader = RadialGradient(
+          colors: const [Color(0xffffb32e), gold, Color(0xffffe99f), gold],
+          stops: [
+            (radius - stroke / 2) / outer,
+            radius / outer,
+            (radius + stroke * .31) / outer,
+            1,
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: outer));
       canvas.drawArc(rect, _start, arc, false, brush);
+      // Let the glint disappear into the closed lap.
+      final glint = fade * ((1 - extra) * 40).clamp(0.0, 1.0);
       final tip =
           center +
           Offset(math.cos(_start + arc), math.sin(_start + arc)) * radius;
       canvas.drawCircle(
         tip,
-        stroke * .24,
-        Paint()..color = const Color(0xfffff9d8),
+        stroke * .17,
+        Paint()..color = Colors.white.withValues(alpha: .82 * glint),
       );
     }
 
@@ -268,7 +286,7 @@ class _GoalRingPainter extends CustomPainter {
       );
       final fade = pulse < .66 ? 1.0 : 1 - (pulse - .66) / .34;
       const band = 0.55;
-      final head = _start + sweep * travel;
+      final head = _start + (extra > 0 ? arc : sweep) * travel;
       final tail = math.max(_start, head - band);
       if (head > tail) {
         canvas.drawArc(
