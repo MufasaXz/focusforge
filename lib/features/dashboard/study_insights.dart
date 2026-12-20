@@ -181,6 +181,7 @@ class _InsightsState extends ConsumerState<StudyInsights> {
     );
     return AppPage(
       title: 'Study insights',
+      onBack: () => Navigator.of(context).pop(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
