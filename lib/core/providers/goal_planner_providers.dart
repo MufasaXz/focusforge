@@ -123,9 +123,7 @@ Map<String, int> _subjectMinutes(Ref ref, DateTime from, DateTime until) {
       started != null &&
       !started.isBefore(from) &&
       started.isBefore(until)) {
-    final presets = ref.watch(presetsProvider);
-    final preset = presets[timer.presetIndex.clamp(0, presets.length - 1)];
-    final elapsed = (timer.plannedDuration(preset) - timer.remaining).inMinutes;
+    final elapsed = unbankedFocusSeconds(ref, timer, started) ~/ 60;
     if (elapsed > 0) {
       totals.update(
         timer.subjectId ?? '',
@@ -167,10 +165,7 @@ final activeFocusGoalSecondsProvider = Provider<int>((ref) {
       !started.isBefore(until)) {
     return banked;
   }
-  final presets = ref.watch(presetsProvider);
-  final preset = presets[timer.presetIndex.clamp(0, presets.length - 1)];
-  final elapsed = timer.plannedDuration(preset) - timer.remaining;
-  return banked + (elapsed.isNegative ? 0 : elapsed.inSeconds);
+  return banked + unbankedFocusSeconds(ref, timer, started);
 });
 
 final activeFocusGoalProgressProvider = Provider<double>((ref) {

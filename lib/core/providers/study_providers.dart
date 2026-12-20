@@ -1625,21 +1625,23 @@ final liveFocusSecondsTodayProvider = Provider<int>((ref) {
       !_sameDay(started, ref.watch(focusCalendarDateProvider))) {
     return banked;
   }
-  final preset = ref.watch(presetsProvider)[timer.presetIndex];
+  return banked + unbankedFocusSeconds(ref, timer, started);
+});
+
+/// The checkpoint row is already included in session totals. Only the
+/// remainder of the active segment is new time for goals and to-dos.
+int unbankedFocusSeconds(Ref ref, TimerState timer, DateTime started) {
+  final presets = ref.watch(presetsProvider);
+  final preset = presets[timer.presetIndex.clamp(0, presets.length - 1)];
   final elapsed = timer.plannedDuration(preset) - timer.remaining;
-  if (elapsed.isNegative) return banked;
-  final segId =
-      timer.segmentId ?? 's-${started.microsecondsSinceEpoch}';
+  if (elapsed.isNegative) return 0;
+  final segId = timer.segmentId ?? 's-${started.microsecondsSinceEpoch}';
   final bankedForSegment = ref
       .watch(sessionsProvider)
       .where((s) => s.completed && s.id == segId)
       .fold(0, (sum, s) => sum + s.minutes);
-  final unbanked = (elapsed.inSeconds - bankedForSegment * 60).clamp(
-    0,
-    elapsed.inSeconds,
-  );
-  return banked + unbanked;
-});
+  return (elapsed.inSeconds - bankedForSegment * 60).clamp(0, elapsed.inSeconds);
+}
 
 /// 0..1 progress toward today's goal.
 final todayGoalProgressProvider = Provider<double>((ref) {

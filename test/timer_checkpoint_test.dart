@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:focusforge/core/models/study.dart';
+import 'package:focusforge/core/models/focus_goal.dart';
+import 'package:focusforge/core/providers/goal_planner_providers.dart';
 import 'package:focusforge/core/models/user.dart';
 import 'package:focusforge/core/providers/app_providers.dart';
 import 'package:focusforge/core/providers/social_providers.dart';
@@ -158,6 +160,17 @@ void main() {
       // Live today seconds should equal elapsed (~13m = 780s), NOT 12m + 13m.
       final live = container.read(liveFocusSecondsTodayProvider);
       expect(live, inInclusiveRange(12 * 60, 14 * 60));
+
+      await container.read(focusGoalPlannerProvider.notifier).save(
+        FocusGoalPlan(
+          scope: FocusGoalScope.day,
+          date: DateTime.now(),
+          totalMinutes: 20,
+          subjectMinutes: const {},
+        ),
+      );
+      expect(container.read(activeFocusGoalSecondsProvider), live);
+      expect(container.read(todaySubjectMinutesProvider)['math'], live ~/ 60);
 
       // Finish the block while away.
       final finishedStart = DateTime.now().subtract(const Duration(minutes: 26));
