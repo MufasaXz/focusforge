@@ -85,6 +85,7 @@ class TodayTodos extends ConsumerWidget {
               ),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              visualDensity: const VisualDensity(vertical: -2),
               leading: AnimatedSwitcher(
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
