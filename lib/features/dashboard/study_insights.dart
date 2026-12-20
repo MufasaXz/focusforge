@@ -36,8 +36,9 @@ class StudyPeriod {
         at.month,
         at.day,
       ).difference(first).inDays;
-      if (!session.completed || session.minutes <= 0 || i < 0 || i >= count)
+      if (!session.completed || session.minutes <= 0 || i < 0 || i >= count) {
         continue;
+      }
       days[i] += session.minutes;
       if (session.subjectId.isNotEmpty) {
         subjects.update(
@@ -141,15 +142,18 @@ class _InsightsState extends ConsumerState<StudyInsights> {
             .where((s) => s.subjectId == period.top && s.label.isNotEmpty)
             .firstOrNull
             ?.label;
+    final praise = top == null
+        ? 'Nice work on ${period.active} study ${period.active == 1 ? 'day' : 'days'}!'
+        : 'You spent the most time on $top — ${formatMinutes(period.subjects[period.top]!)}.';
+    final advice = switch (change) {
+      null => 'Keep showing up!',
+      > 0 => 'That’s $change% more study overall. Great progress!',
+      < 0 => 'A little less time overall. Try a short review today.',
+      _ => 'You kept a steady pace!',
+    };
     final coach = period.total == 0
         ? 'Start with one short block. I’ll keep track here.'
-        : '${top == null ? 'Nice work on ${period.active} study days!' : 'You spent the most time on $top — ${formatMinutes(period.subjects[period.top]!)}.'} ${change == null
-              ? 'Keep showing up!'
-              : change > 0
-              ? 'That’s $change% more study overall. Great progress!'
-              : change < 0
-              ? 'A little less time overall. Try a short review today.'
-              : 'You kept a steady pace!'}';
+        : '$praise $advice';
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 350);
@@ -393,7 +397,7 @@ class _Heatmap extends StatelessWidget {
           ],
         ),
         Text(
-          'Darker green means more study · peak ${formatMinutes(peak == 1 && period.total == 0 ? 0 : peak)}',
+          'Green marks study days · peak ${formatMinutes(peak == 1 && period.total == 0 ? 0 : peak)}',
         ),
       ],
     );
