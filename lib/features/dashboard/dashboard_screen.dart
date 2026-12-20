@@ -246,6 +246,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         final screenTime =
             ref.watch(appListConsentProvider) &&
             ref.watch(usageAccessProvider).valueOrNull == true;
+        final showChart = ref.watch(weekStudyProvider).total > 0 || screenTime;
         final history = <Widget>[
           const SizedBox(height: Gap.xl),
           InkWell(
@@ -262,7 +263,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ],
             ),
           ),
-          if (ref.watch(weekStudyProvider).total > 0 || screenTime)
+          if (showChart)
             StudyWeekOverview(
               screenTime: screenTime,
               onOpen: () => openStudyInsights(context),
@@ -276,7 +277,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: wide && history.isNotEmpty
+                  maxWidth: wide && showChart
                       ? Layout.readable * 2 + Gap.xl
                       : Layout.readable,
                 ),
@@ -284,7 +285,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   onRefresh: _refresh,
                   color: cs.primary,
                   backgroundColor: cs.surface,
-                  child: wide && history.isNotEmpty
+                  child: wide && showChart
                       ? SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: _padding(context),
