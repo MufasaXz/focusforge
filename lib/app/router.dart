@@ -164,6 +164,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       // -- Pip, the study buddy (above the tabs) ------------------------------
       GoRoute(
         path: '/assistant',
+        routes: [
+          // Keep the board above chat rather than pushing a second tab shell.
+          GoRoute(
+            path: 'leaderboard',
+            builder: (_, _) => const LeaderboardScreen(),
+          ),
+        ],
         name: AppRoutes.assistant,
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,

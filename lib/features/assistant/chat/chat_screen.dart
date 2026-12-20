@@ -160,8 +160,8 @@ class _AssistantChatScreenState extends ConsumerState<AssistantChatScreen> {
       case Act.reminderDate:
         await _pickReminderDate();
       case Act.openLeaderboard:
-        GoRouter.maybeOf(context)
-            ?.push(AppRoutes.paths[AppRoutes.leaderboard]!);
+        FocusScope.of(context).unfocus();
+        await GoRouter.maybeOf(context)?.push<void>('/assistant/leaderboard');
       default:
         await _chat.choose(suggestion);
     }
