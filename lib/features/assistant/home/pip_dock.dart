@@ -29,9 +29,8 @@ import '../nudges/pip_nudges.dart';
 ///
 /// Pip waves hello once per launch and stays mostly quiet after that: its
 /// tips are rare by design — at most one a visit, never within six hours of
-/// the last, and none at all with tips paused. Left alone, Pip sits down, has
-/// a think, and falls asleep; any touch wakes it. Its eyes follow a finger,
-/// and it ducks behind the bar while the page scrolls.
+/// the last, and none at all with tips paused. Pip stays standing,
+/// tracking a finger with its eyes and occasionally looking around.
 class PipDock extends ConsumerStatefulWidget {
   const PipDock({super.key, required this.child});
 
@@ -49,27 +48,21 @@ class PipDock extends ConsumerStatefulWidget {
 }
 
 class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
-  static const _sitAfter = Duration(seconds: 20);
   static const _thinkAfter = Duration(seconds: 36);
-  static const _yawnAfter = Duration(seconds: 61);
-  static const _sleepAfter = Duration(seconds: 65);
   static const _tipCooldown = Duration(hours: 6);
   static const _greetAfterAway = Duration(minutes: 20);
 
   final _rig = MascotRig();
   late final _life = MascotLife(_rig);
-  final _random = math.Random();
   final _brain = const AssistantBrain();
   final _mascotKey = GlobalKey();
   final _timers = <Timer>{};
   Timer? _idle;
   Timer? _bubbleTimer;
   Timer? _gazeRelease;
-  Timer? _unduck;
 
   BuddyPrompt? _bubble;
   bool _typing = false;
-  bool _ducked = false;
   bool _entered = false;
   bool _active = false;
   bool _foreground = true;
@@ -116,7 +109,6 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     _idle?.cancel();
     _bubbleTimer?.cancel();
     _gazeRelease?.cancel();
-    _unduck?.cancel();
     _life.dispose();
     _rig.dispose();
     super.dispose();
@@ -283,66 +275,18 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     _idle?.cancel();
     final rest = ++_rests;
     if (!_active) return;
-    // Counted in ticks rather than read off the wall clock, so a paused tab
-    // does not come back to a Pip that "slept" while nobody was looking.
-    var quiet = Duration.zero;
-    var thought = false;
-    var yawned = false;
-    void next() {
-      _idle = Timer(const Duration(seconds: 1), () {
-        if (!mounted || !_active) return;
-        quiet += const Duration(seconds: 1);
-        if (ref.read(timerProvider).running) {
-          // Keeping the user company while they study: sitting, awake.
-          if (_bubble == null && !_rig.sitting) _rig.sitDown();
-          next();
-          return;
-        }
-        if (quiet >= _yawnAfter && !yawned && !_rig.sleeping) {
-          // A yawn and a stretch, then the nap.
-          yawned = true;
-          _rig.yawn();
-        }
-        if (quiet >= _sleepAfter) {
-          if (!_rig.sleeping) {
-            _hideBubble();
-            _rig.thinking = false;
-            _rig.fallAsleep();
-          }
-          return;
-        }
-        if (quiet >= _thinkAfter && !thought) {
-          // One think per quiet stretch. A tip only follows if the user is
-          // still leaving Pip alone when the thought is done.
-          thought = true;
-          _rig.thinking = true;
-          _after(const Duration(milliseconds: 1600), () {
-            if (rest != _rests) return;
-            _rig.thinking = false;
-            _maybeTip();
-          });
-        } else if (quiet >= _sitAfter && !_rig.sitting && _bubble == null) {
-          _rig.sitDown();
-        }
-        next();
+    _idle = Timer(_thinkAfter, () {
+      if (!mounted || !_active || ref.read(timerProvider).running) return;
+      _rig.thinking = true;
+      _after(const Duration(milliseconds: 1600), () {
+        if (rest != _rests) return;
+        _rig.thinking = false;
+        _maybeTip();
       });
-    }
-
-    next();
+    });
   }
 
-  /// Any touch or scroll on the home screen.
   void _poke() {
-    if (_rig.sleeping) {
-      _rig.wake();
-      _after(const Duration(milliseconds: 650), _rig.standUp);
-      // Sometimes a stretch after waking, like a little one would.
-      if (_random.nextBool()) {
-        _after(const Duration(milliseconds: 1500), _rig.yawn);
-      }
-    } else if (_rig.sitting) {
-      _rig.standUp();
-    }
     _rig.thinking = false;
     _restartIdle();
   }
@@ -377,20 +321,9 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
-    if (notification is ScrollUpdateNotification &&
-        (notification.scrollDelta ?? 0).abs() > 0.5) {
-      // A new scroll cancels a rise that was still waiting from the last
-      // one. Otherwise a quick second flick lets Pip pop up mid-scroll and
-      // duck straight back down, a bob nobody asked for.
-      _unduck?.cancel();
+    if (notification is ScrollStartNotification) {
       _poke();
       _hideBubble();
-      if (!_ducked) setState(() => _ducked = true);
-    } else if (notification is ScrollEndNotification && _ducked) {
-      _unduck?.cancel();
-      _unduck = Timer(const Duration(milliseconds: 650), () {
-        if (mounted && _ducked) setState(() => _ducked = false);
-      });
     }
     return false;
   }
@@ -475,13 +408,11 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
               right: right,
               bottom: floor - belowFloor,
               child: AnimatedSlide(
-                offset: !_entered
-                    ? const Offset(0, 0.7)
-                    : (_ducked ? const Offset(0, 0.62) : Offset.zero),
+                offset: !_entered ? const Offset(0, 0.7) : Offset.zero,
                 duration: reduce
                     ? Duration.zero
-                    : Duration(milliseconds: _entered && !_ducked ? 460 : 220),
-                curve: _ducked ? Curves.easeOutCubic : Curves.easeOutBack,
+                    : const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
                 child: AnimatedOpacity(
                   opacity: _entered ? 1 : 0,
                   duration: reduce ? Duration.zero : Motion.base,

@@ -3,7 +3,7 @@
 // WHAT INVARIANT: Pip stands on Home and says hello once per launch, a hello
 // that takes turns with what Pip has noticed; its tips
 // are rare — none within six hours of the last, none with tips paused; left
-// alone it sits, thinks and falls asleep, and a touch wakes it; every
+// alone it stays standing and awake; every
 // animation ends, so the page settles; a tap opens the chat.
 //
 // WHY IT MATTERS: a character that talks too often gets ignored or resented,
@@ -110,7 +110,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('left alone, Pip sits, thinks and sleeps; a touch wakes it', (
+  testWidgets('Pip stays standing and awake even after prolonged inactivity', (
     tester,
   ) async {
     await pumpHome(
@@ -121,12 +121,9 @@ void main() {
       ),
     );
     await wait(tester, const Duration(seconds: 25));
-    expect(rigOf(tester).sitting, isTrue);
+    expect(rigOf(tester).sitting, isFalse);
     await wait(tester, const Duration(seconds: 45));
-    expect(rigOf(tester).sleeping, isTrue);
-
-    // Asleep is still: the page can settle.
-    await tester.pumpAndSettle();
+    expect(rigOf(tester).sleeping, isFalse);
 
     await tester.tap(find.byType(Scrollable).first, warnIfMissed: false);
     await wait(tester, const Duration(seconds: 2));
