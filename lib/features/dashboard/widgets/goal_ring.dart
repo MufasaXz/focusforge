@@ -15,7 +15,7 @@ import '../../../app/theme/app_theme.dart';
 /// Home, and every finished block — it celebrates: a light runs along the
 /// filled arc to its head, the head pops, and a thin ripple leaves the ring.
 /// The markers inside light up as the fill passes them. None of it runs with
-/// reduce-motion on, and none of it is a glow: every effect is a crisp stroke.
+/// reduce-motion on. Extra effort traces a second lap in gold.
 class GoalRing extends StatefulWidget {
   const GoalRing({
     super.key,
@@ -27,7 +27,7 @@ class GoalRing extends StatefulWidget {
     this.milestone,
   });
 
-  /// 0..1.
+  /// 1.0 completes the green lap, 2.0 completes the gold lap.
   final double value;
   final Widget child;
   final double size;
@@ -86,12 +86,12 @@ class _GoalRingState extends State<GoalRing>
     final cs = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final target = widget.value.clamp(0.0, 1.0);
+    final target = widget.value.clamp(0.0, 2.0);
 
     return Semantics(
       label:
           widget.semanticLabel ??
-          context.tr("{0} percent", [(target * 100).round()]),
+          context.tr("{0} percent", [(widget.value * 100).round()]),
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: target),
         duration: reduce ? Duration.zero : _fill,
@@ -160,7 +160,7 @@ class _GoalRingPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     final radius = (size.shortestSide - stroke) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
-    final sweep = 2 * math.pi * value;
+    final sweep = 2 * math.pi * math.min(1.0, value);
     final lit = Color.lerp(tick, colors.first, .85)!;
 
     // Fine inner markers make small gains easy to judge. The ones the fill
@@ -229,6 +229,36 @@ class _GoalRingPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..color = Colors.white.withValues(alpha: .28),
     );
+
+    if (value > 1) {
+      final fraction = (value - 1).clamp(0.0, 1.0);
+      final arc = 2 * math.pi * fraction;
+      const gold = Color(0xffffd54a);
+      final brush = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = stroke
+        ..color = gold.withValues(alpha: .52)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * .48);
+      canvas.drawArc(rect, _start, arc, false, brush);
+      brush
+        ..maskFilter = null
+        ..color = gold
+        ..shader = SweepGradient(
+          transform: const GradientRotation(_start),
+          endAngle: arc,
+          colors: const [Color(0xffffb823), gold, Color(0xffffed92)],
+        ).createShader(rect);
+      canvas.drawArc(rect, _start, arc, false, brush);
+      final tip =
+          center +
+          Offset(math.cos(_start + arc), math.sin(_start + arc)) * radius;
+      canvas.drawCircle(
+        tip,
+        stroke * .24,
+        Paint()..color = const Color(0xfffff9d8),
+      );
+    }
 
     // The light: a short bright band that runs from the start of the fill to
     // its head over the first two-thirds of the celebration, then fades.

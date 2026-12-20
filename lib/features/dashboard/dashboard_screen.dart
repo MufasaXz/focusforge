@@ -490,7 +490,8 @@ class _DailyOverview extends ConsumerWidget {
     final plan = ref.watch(activeFocusGoalProvider);
     if (plan == null) return const SizedBox.shrink();
     final goalMinutes = plan.totalMinutes;
-    final progress = ref.watch(activeFocusGoalProgressProvider);
+    final progress =
+        ref.watch(activeFocusGoalSecondsProvider) / (goalMinutes * 60);
     final minutesToday = ref.watch(activeFocusGoalSecondsProvider) ~/ 60;
 
     return GlassCard(

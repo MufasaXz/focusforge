@@ -35,6 +35,23 @@ void main() {
     ),
   );
 
+  testWidgets('overtime animates above 100 percent and settles', (
+    tester,
+  ) async {
+    Widget target(double fraction) => MaterialApp(
+      theme: theme,
+      home: Center(
+        child: GoalRing(value: fraction, child: const SizedBox.shrink()),
+      ),
+    );
+    await tester.pumpWidget(target(1));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(target(1.25));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('125 percent'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
   testWidgets('a rising milestone celebrates once, then rests', (tester) async {
     await tester.pumpWidget(ring(1));
     await tester.pumpAndSettle();
