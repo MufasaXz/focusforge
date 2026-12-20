@@ -75,8 +75,9 @@ abstract final class QuickAnswers {
         .replaceFirst(RegExp(r'^explain (?:a |an )?'), 'what is a ');
     final capital = RegExp(r'^(?:what is |which is )?(?:the )?capital of (.+)$')
         .firstMatch(q);
-    if (capital != null && _capitals.containsKey(capital[1]))
+    if (capital != null && _capitals.containsKey(capital[1])) {
       return 'The capital of ${capital[1]} is ${_capitals[capital[1]]}.';
+    }
     if (_facts[q] case final String result) return result;
     if (q.startsWith('what is ')) {
       final topic = q.substring(8).replaceFirst(RegExp(r'^(?:a|an) '), '');
@@ -92,8 +93,9 @@ abstract final class QuickAnswers {
     if (marks != null) {
       final n = int.parse(marks[1]!);
       final total = int.parse(marks[2]!);
-      if (total == 0)
+      if (total == 0) {
         return 'The total possible marks must be greater than zero.';
+      }
       return '$n ÷ $total × 100 = ${OfflineMath.format(n * 100 / total)}%';
     }
     final shape = RegExp(
@@ -102,8 +104,9 @@ abstract final class QuickAnswers {
     if (shape == null) return null;
     final a = double.parse(shape[3]!);
     final b = double.tryParse(shape[5] ?? '');
-    if (shape[4] != null && shape[6] != null && shape[4] != shape[6])
+    if (shape[4] != null && shape[6] != null && shape[4] != shape[6]) {
       return 'Convert both lengths to the same unit first.';
+    }
     if ((b != null) != (shape[2] == 'rectangle')) return null;
     final area = shape[1] == 'area';
     final unit = shape[4] ?? shape[6] ?? 'units';
