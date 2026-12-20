@@ -8,5 +8,11 @@
 ///
 /// The main branch ships GitHub releases. The separate playstore branch keeps
 /// its own version and excludes the GitHub update checker entirely.
-const kAppVersion = '1.0.8';
-const kAppBuildNumber = 3004;
+const kAppVersion = String.fromEnvironment(
+  'FOCUSFORGE_VERSION',
+  defaultValue: '1.0.8',
+);
+const kAppBuildNumber = int.fromEnvironment(
+  'FOCUSFORGE_BUILD',
+  defaultValue: 3004,
+);

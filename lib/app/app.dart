@@ -21,16 +21,40 @@ class FocusForgeApp extends ConsumerStatefulWidget {
   ConsumerState<FocusForgeApp> createState() => _FocusForgeAppState();
 }
 
-class _FocusForgeAppState extends ConsumerState<FocusForgeApp> {
+class _FocusForgeAppState extends ConsumerState<FocusForgeApp>
+    with WidgetsBindingObserver {
+  final _sinceCheck = Stopwatch();
+
+  void _checkUpdates() {
+    if (!mounted ||
+        (_sinceCheck.isRunning &&
+            _sinceCheck.elapsed < const Duration(minutes: 15)))
+      return;
+    _sinceCheck
+      ..reset()
+      ..start();
+    ref.read(otaUpdateServiceProvider).startBackgroundCheck();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkUpdates();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Schedule background OTA check after the first frame so cold start is
     // never delayed by network requests.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(otaUpdateServiceProvider).startBackgroundCheck();
-      }
+      _checkUpdates();
     });
   }
 

@@ -75,7 +75,8 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate>
   }
 
   Future<void> _check() async {
-    if (_busy || !_canPrompt) return;
+    if (const bool.fromEnvironment('FOCUSFORGE_PLAY') || _busy || !_canPrompt)
+      return;
     _busy = true;
     try {
       final service = ref.read(appUpdateServiceProvider);

@@ -82,13 +82,14 @@ class AboutScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Gap.xl),
-          AppSection(
-            title: context.tr('Updates'),
-            footnote: context.tr(
-              'This GitHub edition checks public releases once a day. GitHub receives your IP address; your account and study data are not sent.',
+          if (!const bool.fromEnvironment('FOCUSFORGE_PLAY'))
+            AppSection(
+              title: context.tr('Updates'),
+              footnote: context.tr(
+                'This GitHub edition checks public releases once a day. GitHub receives your IP address; your account and study data are not sent.',
+              ),
+              children: const [CheckForUpdatesTile()],
             ),
-            children: const [CheckForUpdatesTile()],
-          ),
           AppSection(
             title: context.tr("Links"),
             footnote: context.tr(
