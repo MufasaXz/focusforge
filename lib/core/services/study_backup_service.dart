@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../models/user.dart';
 import 'local_store.dart';
 import 'study_totals.dart';
+import 'chart_backup.dart';
+import '../models/study.dart';
 
 /// One account's data, either as this device holds it or as the cloud does.
 ///
@@ -187,6 +189,17 @@ class FirebaseStudyBackupBackend implements StudyBackupBackend {
             };
             revision = storedAt;
           }
+          if (merged[ChartBackup.consent] == true) {
+            merged = {
+              ...merged,
+              ChartBackup.key: ChartBackup.combine(
+                cloud[ChartBackup.key],
+                merged[ChartBackup.key],
+              ),
+            };
+          } else {
+            merged = {...merged}..remove(ChartBackup.key);
+          }
           if (cloud.containsKey(boardReceiptKey)) {
             merged = {...merged, boardReceiptKey: cloud[boardReceiptKey]};
           }
@@ -244,6 +257,8 @@ class StudyBackupService {
   /// The consent travels because the public row does: a phone that restored
   /// the row but not the choice would show sharing as off while it was on.
   static const cloudKeys = {
+    ChartBackup.key,
+    ChartBackup.consent,
     StoreKeys.user,
     StoreKeys.subjects,
     StoreKeys.stats,
@@ -253,6 +268,7 @@ class StudyBackupService {
   /// The cloud settings a person edits. Their revision is the settings
   /// revision; stats are progress and merge by how far they have gone.
   static const editedKeys = {
+    ChartBackup.consent,
     StoreKeys.user,
     StoreKeys.subjects,
     StoreKeys.boardOptIn,
@@ -400,7 +416,8 @@ class StudyBackupService {
     // Progress is not an edit either: finishing a session must not make this
     // phone's profile outrank a newer one saved elsewhere.
     final settings = _cloudSettings(_capture(uid).settings)
-      ..remove(StoreKeys.stats);
+      ..remove(StoreKeys.stats)
+      ..remove(ChartBackup.key);
     final raw = settings[StoreKeys.user];
     if (raw is String) {
       try {
@@ -441,6 +458,17 @@ class StudyBackupService {
                 owner == uid))
           {...row, 'ownerUid': uid},
     ];
+    final install = store.getString('study.install');
+    if (settings[ChartBackup.consent] == true && install != null) {
+      settings[ChartBackup.key] = ChartBackup.combine(
+        null,
+        settings[ChartBackup.key],
+        install: install,
+        sessions: sessions.map(FocusSession.fromJson),
+      );
+    } else {
+      settings.remove(ChartBackup.key);
+    }
     return StudyBackup(
       settings: settings,
       sessions: sessions,
@@ -502,6 +530,7 @@ class StudyBackupService {
     bool reconcile = false,
   }) async {
     if (profile.isAnonymous) return profile;
+    await studyInstall(store);
     if (_uid == profile.uid && !reconcile) {
       return profile;
     }
@@ -582,6 +611,14 @@ class StudyBackupService {
     // the next save strips it. A current cloud document has none, so the
     // account's own copy on this device stands.
     Object? restoredValue(String key) {
+      if (key == ChartBackup.key) {
+        return settings[ChartBackup.consent] == true
+            ? ChartBackup.combine(
+                remoteSettings?.settings[key],
+                local?.settings[key],
+              )
+            : null;
+      }
       if (settings.containsKey(key)) return settings[key];
       if (!localKeys.contains(key) && key != StoreKeys.subjects) return null;
       for (final source in [local, remoteSettings, guest]) {
@@ -791,6 +828,19 @@ class StudyBackupService {
       } catch (_) {
         // An unreadable profile leaves this phone's own in place.
       }
+    }
+    if (newer.settings[ChartBackup.consent] == true) {
+      await store.setString(
+        ChartBackup.key,
+        ChartBackup.combine(
+          newer.settings[ChartBackup.key],
+          store.raw(ChartBackup.key),
+        ),
+      );
+      await store.setBool(ChartBackup.consent, true);
+    } else {
+      await store.remove(ChartBackup.key);
+      await store.remove(ChartBackup.consent);
     }
     final optIn = newer.settings[StoreKeys.boardOptIn];
     if (optIn is bool) {

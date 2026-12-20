@@ -10,6 +10,9 @@ import 'package:focusforge/core/providers/app_providers.dart';
 import 'package:focusforge/core/providers/study_providers.dart';
 
 import 'dart:convert';
+
+import 'package:focusforge/core/services/chart_backup.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -58,6 +61,52 @@ void main() {
     service = StudyBackupService(store, backend);
   });
   tearDown(() => service.dispose());
+
+  test(
+    'opted-in chart totals survive two reinstalls without exposing sessions',
+    () async {
+      Future<void> study(int minutes) async {
+        await store.setList(StoreKeys.sessions, [
+          FocusSession(
+            id: 'secret',
+            subjectId: 'physics',
+            startedAt: DateTime(2026, 12, 15, 9),
+            ownerUid: 'alice',
+            minutes: minutes,
+            label: 'private',
+          ).toJson(),
+        ]);
+        await service.flush();
+      }
+
+      await service.connect(alice);
+      await store.setBool(ChartBackup.consent, true);
+      await study(240);
+      for (final expected in [240, 300]) {
+        service.disconnect();
+        await store.clearAll();
+        await service.connect(alice);
+        final raw = store.raw(ChartBackup.key);
+        expect(raw.toString(), isNot(contains('private')));
+        expect(raw.toString(), isNot(contains('secret')));
+        expect(
+          ChartBackup.restored(
+            raw,
+            store.getString('study.install'),
+          ).fold<int>(0, (n, s) => n + s.minutes),
+          expected,
+        );
+        expect(store.getList(StoreKeys.sessions), isEmpty);
+        await study(60);
+      }
+      await store.setBool(ChartBackup.consent, false);
+      await service.flush();
+      expect(
+        backend.accounts['alice']!.settings.containsKey(ChartBackup.key),
+        isFalse,
+      );
+    },
+  );
 
   test(
     'session-only cloud backup preserves unversioned local settings',
@@ -607,50 +656,48 @@ void main() {
     expect(settings.containsKey(StoreKeys.user), isTrue);
   });
 
-  test(
-    'nothing but profile, subjects, level and sharing consent reaches the cloud',
-    () async {
-      await store.setMap(StoreKeys.user, alice.toJson());
-      await store.setMap(StoreKeys.stats, const {
-        'xp': 40,
-        'level': 7,
-        'creditedSessionIds': ['s-1760000000000000'],
-      });
-      await store.setBool(StoreKeys.boardOptIn, true);
-      await store.setList(StoreKeys.subjects, [
-        {'id': 'math', 'name': 'Mathematics', 'minutesToday': 25},
-      ]);
-      await store.setInt(StoreKeys.dailyGoal, 480);
-      await store.setList(StoreKeys.sessions, [
-        {
-          'id': 's-1760000000000000',
-          'ownerUid': 'alice',
-          'startedAt': 1,
-          'minutes': 25,
-          'completed': true,
-        },
-      ]);
-      await service.connect(alice);
-      await service.flush();
-      final cloud = backend.accounts['alice']!;
-      expect(cloud.sessions, isEmpty);
-      expect(cloud.settings.keys.toSet(), {
-        StoreKeys.user,
-        StoreKeys.subjects,
-        StoreKeys.stats,
-        StoreKeys.boardOptIn,
-      });
-      expect(
-        jsonDecode(cloud.settings[StoreKeys.subjects] as String).single['minutesToday'],
-        0,
-      );
-      expect(jsonEncode(cloud.settings), isNot(contains('s-1760000000000000')));
-      expect(
-        store.getList(StoreKeys.sessions).single['id'],
-        's-1760000000000000',
-      );
-    },
-  );
+  test('nothing but profile, subjects, level and sharing consent reaches the cloud', () async {
+    await store.setMap(StoreKeys.user, alice.toJson());
+    await store.setMap(StoreKeys.stats, const {
+      'xp': 40,
+      'level': 7,
+      'creditedSessionIds': ['s-1760000000000000'],
+    });
+    await store.setBool(StoreKeys.boardOptIn, true);
+    await store.setList(StoreKeys.subjects, [
+      {'id': 'math', 'name': 'Mathematics', 'minutesToday': 25},
+    ]);
+    await store.setInt(StoreKeys.dailyGoal, 480);
+    await store.setList(StoreKeys.sessions, [
+      {
+        'id': 's-1760000000000000',
+        'ownerUid': 'alice',
+        'startedAt': 1,
+        'minutes': 25,
+        'completed': true,
+      },
+    ]);
+    await service.connect(alice);
+    await service.flush();
+    final cloud = backend.accounts['alice']!;
+    expect(cloud.sessions, isEmpty);
+    expect(cloud.settings.keys.toSet(), {
+      StoreKeys.user,
+      StoreKeys.subjects,
+      StoreKeys.stats,
+      StoreKeys.boardOptIn,
+    });
+    expect(
+      jsonDecode(cloud.settings[StoreKeys.subjects] as String)
+          .single['minutesToday'],
+      0,
+    );
+    expect(jsonEncode(cloud.settings), isNot(contains('s-1760000000000000')));
+    expect(
+      store.getList(StoreKeys.sessions).single['id'],
+      's-1760000000000000',
+    );
+  });
 
   test(
     'signing back in on the same device keeps its local study data',
