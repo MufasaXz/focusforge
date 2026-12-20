@@ -110,6 +110,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the leaderboard opens from Pip and back returns to chat', (
+    tester,
+  ) async {
+    await pumpHome(tester);
+    await wait(tester, const Duration(seconds: 3));
+    await tester.tap(dock);
+    await wait(tester, const Duration(seconds: 9));
+    await tester.enterText(
+      find.byType(EditableText).first,
+      'check my leaderboard position',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await wait(tester, const Duration(seconds: 8));
+    final chip = find.text('Open leaderboard');
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await wait(tester, const Duration(seconds: 1));
+    expect(find.text('Sign in to see the board'), findsOneWidget);
+    await tester.pageBack();
+    await wait(tester, const Duration(seconds: 1));
+    expect(find.text('Message Pip'), findsOneWidget);
+  });
+
   testWidgets('Pip stays standing and awake even after prolonged inactivity', (
     tester,
   ) async {
