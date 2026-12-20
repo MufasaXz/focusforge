@@ -13,7 +13,7 @@ import '../models/study.dart';
 /// One account's data, either as this device holds it or as the cloud does.
 ///
 /// The on-device copy carries everything. The cloud copy carries only
-/// [StudyBackupService.cloudKeys] and no sessions: study history stays local.
+/// [StudyBackupService.cloudKeys] and no raw sessions. Daily subject totals require opt-in.
 /// [sessions] is still read from the cloud so that rows an older build uploaded
 /// can move back to the device once, and then be deleted there.
 class StudyBackup {
@@ -252,7 +252,7 @@ class StudyBackupService {
 
   /// What a linked account keeps in the cloud: the profile, the subjects
   /// list (without local minute counters), the level and the leaderboard
-  /// consent. Earned badges have their own document.
+  /// consent and optional daily totals. Badges have their own document.
   ///
   /// The consent travels because the public row does: a phone that restored
   /// the row but not the choice would show sharing as off while it was on.
@@ -530,7 +530,6 @@ class StudyBackupService {
     bool reconcile = false,
   }) async {
     if (profile.isAnonymous) return profile;
-    await studyInstall(store);
     if (_uid == profile.uid && !reconcile) {
       return profile;
     }
@@ -543,6 +542,8 @@ class StudyBackupService {
 
     _timer?.cancel();
     _uid = reconcile ? profile.uid : null;
+    await studyInstall(store);
+    checkCurrent();
     final old = store.getMap(StoreKeys.user);
     final oldUid = old?['uid'] as String? ?? '';
     final firstLink =

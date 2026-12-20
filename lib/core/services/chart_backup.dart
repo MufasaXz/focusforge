@@ -53,8 +53,9 @@ abstract final class ChartBackup {
         for (final item in (entry.value as Map).entries) {
           final minutes = item.value;
           final old = totals[item.key];
-          if (minutes is int && (old is! int || minutes > old))
+          if (minutes is int && (old is! int || minutes > old)) {
             totals[item.key] = minutes;
+          }
         }
         days[entry.key] = totals;
       }

@@ -96,7 +96,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
             AppSection(
               title: context.tr("Account actions"),
               footnote: context.tr(
-                "Study sessions, subjects, plans, goals and Shield events stay on this device and are removed if you uninstall the app. Linked accounts privately back up only your profile, level and achievements. Clear local analytics before handing your phone to someone else.",
+                "Detailed sessions, to-dos, plans, goals and Shield events stay on this device. Linked accounts privately save your profile, subjects, progress and sharing settings. You can also enable daily subject totals in Study insights.",
               ),
               children: [
                 _Row(
@@ -175,7 +175,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                   icon: Icons.person_outline,
                   title: context.tr("Your account"),
                   detail: context.tr(
-                    "Credentials are handled by Firebase. Only your profile and level are backed up privately.",
+                    "Firebase handles credentials. Private backups include your profile, subjects, level and sharing choices. Chart backup adds daily totals by subject. Weekly sharing saves a private counter per installation to prevent double counting.",
                   ),
                 ),
                 _CloudItem(
