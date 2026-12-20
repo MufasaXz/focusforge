@@ -1,3 +1,4 @@
+import '../../../core/providers/chart_providers.dart';
 import '../../../core/localization/app_strings.dart';
 
 import 'package:flutter/material.dart';
@@ -88,7 +89,7 @@ final weekStudyProvider = Provider<WeekStudy>((ref) {
     today.day - WeekStudy.recentDays,
   );
   final recent = <DateTime, int>{};
-  for (final session in ref.watch(sessionsProvider)) {
+  for (final session in ref.watch(chartSessionsProvider)) {
     final at = session.startedAt;
     if (!session.completed || session.minutes <= 0) continue;
     if (!at.isBefore(recentStart) && at.isBefore(today)) {
@@ -131,11 +132,12 @@ int weekScaleHours(int busiestMinutes) {
 /// This week's focus on Home: the total, the days by subject, and the three
 /// subjects that took the most of it.
 class StudyWeekOverview extends ConsumerWidget {
-  const StudyWeekOverview({super.key, this.screenTime = false});
+  const StudyWeekOverview({this.onOpen, super.key, this.screenTime = false});
 
   /// Whether the phone shares app usage, so today's screen time can sit
   /// under the week as a way into the full stats.
   final bool screenTime;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -148,39 +150,53 @@ class StudyWeekOverview extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          formatMinutes(week.total),
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -.5,
+        InkWell(
+          onTap: onOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                formatMinutes(week.total),
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.5,
+                ),
+              ),
+              Text(
+                context.tr("focused this week"),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: Gap.lg),
+              StudyWeekChart(
+                week: week,
+                named: named,
+                today: today.weekday - DateTime.monday,
+                onDayTap: onOpen != null
+                    ? (_) => onOpen!()
+                    : (i) => showDaySummarySheet(
+                        context,
+                        DateTime(
+                          week.monday.year,
+                          week.monday.month,
+                          week.monday.day + i,
+                        ),
+                      ),
+              ),
+              const SizedBox(height: Gap.md),
+              if (named.isEmpty)
+                Text(
+                  context.tr("No focus logged"),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                )
+              else
+                SubjectLegend(subjects: named),
+            ],
           ),
         ),
-        Text(
-          context.tr("focused this week"),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: cs.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: Gap.lg),
-        StudyWeekChart(
-          week: week,
-          named: named,
-          today: today.weekday - DateTime.monday,
-          onDayTap: (i) => showDaySummarySheet(
-            context,
-            DateTime(week.monday.year, week.monday.month, week.monday.day + i),
-          ),
-        ),
-        const SizedBox(height: Gap.md),
-        if (named.isEmpty)
-          Text(
-            context.tr("No focus logged"),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: cs.onSurfaceVariant,
-            ),
-          )
-        else
-          SubjectLegend(subjects: named),
         if (screenTime) ...[
           const SizedBox(height: Gap.lg),
           const ScreenTimeLink(),

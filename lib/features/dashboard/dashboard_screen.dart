@@ -25,6 +25,7 @@ import '../../shared/widgets/tonal_panel.dart';
 import '../assistant/home/pip_dock.dart';
 import '../onboarding/coach_marks.dart';
 import 'widgets/daily_goal_sheet.dart';
+import 'study_insights.dart';
 import 'widgets/goal_ring.dart';
 import 'widgets/session_shortcut.dart';
 import 'widgets/study_week.dart';
@@ -243,18 +244,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         final screenTime =
             ref.watch(appListConsentProvider) &&
             ref.watch(usageAccessProvider).valueOrNull == true;
-        // An inactive week stays a single, centred column: an empty chart is
-        // not worth spreading the page into two for.
-        final studied = ref.watch(weekStudyProvider).total > 0;
         final history = <Widget>[
-          if (studied || screenTime) ...[
-            const SizedBox(height: Gap.xl),
-            SectionHeader(
-              title: context.tr("This week"),
-              icon: Icons.bar_chart_rounded,
+          const SizedBox(height: Gap.xl),
+          InkWell(
+            onTap: () => openStudyInsights(context),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SectionHeader(
+                    title: context.tr("This week"),
+                    icon: Icons.bar_chart_rounded,
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded),
+              ],
             ),
-            StudyWeekOverview(screenTime: screenTime),
-          ],
+          ),
+          if (ref.watch(weekStudyProvider).total > 0 || screenTime)
+            StudyWeekOverview(
+              screenTime: screenTime,
+              onOpen: () => openStudyInsights(context),
+            ),
         ];
 
         return PipDock(
