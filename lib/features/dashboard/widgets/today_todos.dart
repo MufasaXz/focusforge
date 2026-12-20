@@ -130,10 +130,11 @@ class TodayTodos extends ConsumerWidget {
                     ),
                   ),
                 );
-                if (context.mounted && remove != null)
+                if (context.mounted && remove != null) {
                   await ref
                       .read(todosProvider.notifier)
                       .change(entry.task, remove: remove);
+                }
               },
             ),
           ],

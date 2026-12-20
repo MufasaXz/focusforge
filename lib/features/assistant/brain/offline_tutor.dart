@@ -228,8 +228,9 @@ abstract final class OfflineTutor {
         ),
       );
     }
-    if (QuickAnswers.answer(input) case final answer?)
+    if (QuickAnswers.answer(input) case final answer?) {
       return OfflineTurn(_text(answer));
+    }
     final coaching = OfflineStudentCoach.reply(input, s);
     if (coaching != null) return OfflineTurn(coaching);
     input = OfflineLanguage.understand(input);

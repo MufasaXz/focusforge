@@ -349,8 +349,9 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     final task = _pendingTodo;
     if (!_active || task == null) return;
     _after(const Duration(milliseconds: 500), () {
-      if (!_active || task != _pendingTodo || ref.read(timerProvider).running)
+      if (!_active || task != _pendingTodo || ref.read(timerProvider).running) {
         return;
+      }
       _pendingTodo = null;
       final progress = ref
           .read(todoProgressProvider)

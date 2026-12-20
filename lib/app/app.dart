@@ -28,8 +28,9 @@ class _FocusForgeAppState extends ConsumerState<FocusForgeApp>
   void _checkUpdates() {
     if (!mounted ||
         (_sinceCheck.isRunning &&
-            _sinceCheck.elapsed < const Duration(minutes: 15)))
+            _sinceCheck.elapsed < const Duration(minutes: 15))) {
       return;
+    }
     _sinceCheck
       ..reset()
       ..start();
