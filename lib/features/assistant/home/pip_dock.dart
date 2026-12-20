@@ -130,6 +130,7 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     if (active) {
       _life.start();
       _restartIdle();
+      _scheduleTodoUpdate();
     } else {
       _rests++;
       _life.stop();
@@ -340,39 +341,66 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     });
   }
 
+  // Keep only the latest milestone while the focus tab or the timer is
+  // active. Resolve it again on Home so stale tasks or accounts cannot speak.
+  StudyTodo? _pendingTodo;
+
+  void _scheduleTodoUpdate() {
+    final task = _pendingTodo;
+    if (!_active || task == null) return;
+    _after(const Duration(milliseconds: 500), () {
+      if (!_active || task != _pendingTodo || ref.read(timerProvider).running)
+        return;
+      _pendingTodo = null;
+      final progress = ref
+          .read(todoProgressProvider)
+          .where((e) => e.task == task)
+          .firstOrNull;
+      if (progress == null || task.done) return;
+      final name = ref
+          .read(subjectsProvider)
+          .where((s) => s.id == task.subject)
+          .firstOrNull
+          ?.name;
+      if (name == null) return;
+      final line = progress.message;
+      _show(
+        BuddyPrompt(
+          Copy.raw(
+            line == null
+                ? 'Today’s to-do looks interesting! Tag $name when you start.'
+                : '$name · $line',
+          ),
+          const AssistantAction(Act.subjectStats),
+          happy: true,
+        ),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(timerProvider.select((timer) => timer.running), (old, running) {
+      if (!running) _scheduleTodoUpdate();
+    });
     ref.listen(todoProgressProvider, (old, next) {
-      if (old == null || next.isEmpty || !_active) return;
-      String? message;
+      if (old == null || next.isEmpty) return;
       if (next.length > old.length && next.last.task.subject != null) {
-        message =
-            'Today’s to-do looks interesting! Tag your subject when you start.';
+        _pendingTodo = next.last.task;
       } else {
         for (final progress in next) {
           final before = old.where((e) => e.task == progress.task).firstOrNull;
-          if (before == null || before.complete || progress.message == null)
+          if (before == null || before.complete || progress.message == null) {
             continue;
+          }
           if (progress.complete ||
               progress.minutes ~/ 30 > before.minutes ~/ 30) {
-            final name = ref
-                .read(subjectsProvider)
-                .where((s) => s.id == progress.task.subject)
-                .firstOrNull
-                ?.name;
-            if (name != null) message = '$name · ${progress.message}';
+            _pendingTodo = progress.task;
             break;
           }
         }
       }
-      if (message != null) {
-        final prompt = BuddyPrompt(
-          Copy.raw(message),
-          const AssistantAction(Act.subjectStats),
-          happy: true,
-        );
-        _after(const Duration(milliseconds: 500), () => _show(prompt));
-      }
+      _scheduleTodoUpdate();
     });
     final media = MediaQuery.of(context);
     final cs = Theme.of(context).colorScheme;

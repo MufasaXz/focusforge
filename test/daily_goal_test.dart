@@ -253,6 +253,34 @@ void main() {
   });
 
   group('the Home goal planner', () {
+    testWidgets('create, finish and remove a to-do through Set goal', (
+      tester,
+    ) async {
+      useTallPhone(tester);
+      await store.setBool(StoreKeys.coachSeen, true);
+      final container = freshContainer();
+      await tester.pumpWidget(wrap(container, const DashboardScreen()));
+      await settle(tester);
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await settle(tester);
+      }
+
+      await tap(find.text('Set goal'));
+      await tap(find.byTooltip('Add to-do'));
+      await tester.enterText(
+        find.byType(EditableText).last,
+        'Read chapter two',
+      );
+      await tap(find.text('Add'));
+      await tap(find.text('Read chapter two').last);
+      await tap(find.text('Done'));
+      expect(find.byIcon(Icons.check_circle_rounded), findsWidgets);
+      await tap(find.text('Read chapter two').last);
+      await tap(find.text('Remove'));
+      expect(find.text('Read chapter two'), findsNothing);
+    });
+
     testWidgets(
       'a new Home offers planning and shows a ring immediately after saving a goal',
       (tester) async {

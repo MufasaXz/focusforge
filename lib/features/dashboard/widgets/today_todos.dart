@@ -100,9 +100,13 @@ class TodayTodos extends ConsumerWidget {
                       : null,
                 ),
               ),
-              subtitle: entry.message == null
-                  ? null
-                  : Text('Pip · ${entry.message}'),
+              subtitle: entry.message != null
+                  ? Text('Pip · ${entry.message}')
+                  : !compact && entry.task.subject != null && !entry.complete
+                  ? const Text(
+                      'Pip · Nice plan! Tag this subject to track your progress.',
+                    )
+                  : null,
               onTap: () async {
                 final remove = await showModalBottomSheet<bool>(
                   context: context,
