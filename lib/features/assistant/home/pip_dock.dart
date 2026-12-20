@@ -1,4 +1,7 @@
 import '../../../core/providers/todo_providers.dart';
+import '../../../core/providers/rate_prompt_providers.dart';
+import '../../dashboard/study_insights.dart';
+import '../../dashboard/widgets/daily_goal_sheet.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -27,10 +30,8 @@ import '../nudges/pip_nudges.dart';
 
 /// Pip on the home screen, standing on the navigation pill.
 ///
-/// Pip waves hello once per launch and stays mostly quiet after that: its
-/// tips are rare by design — at most one a visit, never within six hours of
-/// the last, and none at all with tips paused. Pip stays standing,
-/// tracking a finger with its eyes and occasionally looking around.
+/// Short observations are spaced across active Home visits. Focus and
+/// quiet mode silence them. A finger still guides Pip’s gaze.
 class PipDock extends ConsumerStatefulWidget {
   const PipDock({super.key, required this.child});
 
@@ -49,7 +50,7 @@ class PipDock extends ConsumerStatefulWidget {
 
 class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
   static const _thinkAfter = Duration(seconds: 36);
-  static const _tipCooldown = Duration(hours: 6);
+  static const _tipCooldown = Duration(minutes: 17);
   static const _greetAfterAway = Duration(minutes: 20);
 
   final _rig = MascotRig();
@@ -66,7 +67,7 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
   bool _entered = false;
   bool _active = false;
   bool _foreground = true;
-  bool _tipShown = false;
+  Timer? _tipTimer;
   int _rests = 0;
   DateTime _lastGaze = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -109,6 +110,7 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
     _idle?.cancel();
     _bubbleTimer?.cancel();
     _gazeRelease?.cancel();
+    _tipTimer?.cancel();
     _life.dispose();
     _rig.dispose();
     super.dispose();
@@ -127,6 +129,12 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
   void _setActive(bool active) {
     if (_active == active) return;
     _active = active;
+    _tipTimer?.cancel();
+    if (active)
+      _tipTimer = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => _maybeTip(),
+      );
     if (active) {
       _life.start();
       _restartIdle();
@@ -206,7 +214,6 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
 
   /// Remembers that Pip offered [tip], so the next thought waits its turn.
   void _markThought(BuddyPrompt tip, StudySnapshot s) {
-    _tipShown = true;
     final memory = ref.read(assistantMemoryProvider.notifier);
     unawaited(memory.markTipShown(s.now, tip.copy.key));
     final rank = s.boardRank;
@@ -220,23 +227,114 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
   bool _quiet(StudySnapshot s) =>
       s.memory.quiet || ref.read(timerProvider).running;
 
-  /// Offers one useful observation, if Pip has not spoken in a while.
-  void _maybeTip() {
-    if (_tipShown || _bubble != null || !_active) return;
+  static const _discover = [
+    BuddyPrompt(
+      Copy('Tap This week to see your busiest study days.'),
+      AssistantAction(Act.report),
+      destination: PipDestination.insights,
+    ),
+    BuddyPrompt(
+      Copy('Want a quick quiz on a topic you studied?'),
+      AssistantAction(Act.coach, said: 'quiz me'),
+    ),
+    BuddyPrompt(
+      Copy('Try “Maths 45 min” in To-dos. Tag Maths to track it.'),
+      AssistantAction(Act.plan),
+      destination: PipDestination.goals,
+    ),
+    BuddyPrompt(
+      Copy('What did you learn today? Try explaining it from memory.'),
+      AssistantAction(Act.coach, said: 'explain active recall'),
+    ),
+    BuddyPrompt(
+      Copy('Open Month to find your longest study streak.'),
+      AssistantAction(Act.report),
+      destination: PipDestination.insights,
+    ),
+    BuddyPrompt(
+      Copy('Want help planning your next study block?'),
+      AssistantAction(Act.plan),
+    ),
+  ];
+
+  bool get _canOffer =>
+      mounted &&
+      _active &&
+      _bubble == null &&
+      ModalRoute.isCurrentOf(context) != false &&
+      !Navigator.of(context, rootNavigator: true).canPop();
+
+  Future<void> _maybeTip() async {
+    if (!_canOffer) return;
     final s = StudySnapshot.capture(ref.read);
-    if (_quiet(s)) return;
     final last = s.memory.lastTipAt;
-    if (last != null && s.now.difference(last) < _tipCooldown) return;
+    if (_quiet(s) || (last != null && s.now.difference(last) < _tipCooldown))
+      return;
+    final turn = s.memory.tipTurn;
     final tips = _brain.homeThoughts(s);
     if (tips.isEmpty) return;
-    // Thoughts take turns, so each visit can bring a different one.
-    final tip = AssistantBrain.inTurn(
-      tips,
-      s.memory.tipTurn,
-      s.memory.lastSaid,
-    );
+    var tip = turn.isOdd
+        ? _discover[(turn ~/ 2) % _discover.length]
+        : AssistantBrain.inTurn(tips, turn ~/ 2, s.memory.lastSaid);
+    if (s.hasHistory && turn % 24 == 6) {
+      final service = ref.read(ratePromptServiceProvider);
+      if (await service.shouldPrompt()) {
+        if (!_canOffer ||
+            _quiet(StudySnapshot.capture(ref.read)) ||
+            ref.read(assistantMemoryProvider).tipTurn != turn)
+          return;
+        tip = const BuddyPrompt(
+          Copy('How’s FocusForge? Leave a review on Google Play.'),
+          AssistantAction(Act.help),
+          destination: PipDestination.review,
+        );
+        unawaited(service.markDismissed());
+      }
+    } else if (s.hasHistory && turn % 24 == 14) {
+      tip = const BuddyPrompt(
+        Copy('Study with a friend? Share FocusForge with them.'),
+        AssistantAction(Act.help),
+        destination: PipDestination.share,
+      );
+    }
+    if (!_canOffer) return;
     _markThought(tip, s);
     _show(tip);
+  }
+
+  Future<void> _follow(BuddyPrompt prompt) async {
+    _hideBubble();
+    switch (prompt.destination) {
+      case PipDestination.chat:
+        _open(prompt.action);
+      case PipDestination.insights:
+        openStudyInsights(context);
+      case PipDestination.goals:
+        await showDailyGoalSheet(context);
+      case PipDestination.review:
+        final opened = await ref
+            .read(ratePromptServiceProvider)
+            .markRatedAndOpenStore();
+        if (!opened && mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Google Play is unavailable.')),
+          );
+      case PipDestination.share:
+        try {
+          await const MethodChannel('dev.focusforge/pip')
+              .invokeMethod<void>('shareApp');
+        } on Exception {
+          await Clipboard.setData(
+            const ClipboardData(
+              text: 'https://play.google.com/store/apps/details?id=dev.focusforge.focusforge',
+            ),
+          );
+          if (mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Play Store link copied')),
+            );
+        }
+    }
   }
 
   void _show(BuddyPrompt prompt) {
@@ -502,7 +600,8 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
                           color: Theme.of(context).brightness == Brightness.dark
                               ? cs.surfaceContainerHighest
                               : cs.surfaceContainerLowest,
-                          onTap: () => _open(bubble.action),
+                          onTap: () => _follow(bubble),
+                          destination: bubble.destination,
                         ),
                 ),
               ),
@@ -520,12 +619,14 @@ class _SpeechBubble extends StatelessWidget {
     super.key,
     required this.text,
     required this.typing,
+    required this.destination,
     required this.color,
     required this.onTap,
   });
 
   final String text;
   final bool typing;
+  final PipDestination destination;
   final Color color;
   final VoidCallback onTap;
 
@@ -533,12 +634,20 @@ class _SpeechBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = cs.primary;
+    final (icon, label) = switch (destination) {
+      PipDestination.chat => (Icons.auto_awesome_rounded, 'Pip'),
+      PipDestination.insights => (Icons.bar_chart_rounded, 'Study insights'),
+      PipDestination.goals => (Icons.check_circle_outline, 'To-dos'),
+      PipDestination.review => (Icons.star_outline_rounded, 'Google Play'),
+      PipDestination.share => (Icons.ios_share_rounded, 'Share app'),
+    };
     const shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.only(
-        topLeft: Radius.circular(18),
+        topLeft: Radius.circular(23),
         topRight: Radius.circular(18),
         bottomLeft: Radius.circular(18),
-        bottomRight: Radius.circular(5),
+        bottomRight: Radius.circular(9),
       ),
     );
     return Semantics(
@@ -559,30 +668,80 @@ class _SpeechBubble extends StatelessWidget {
         child: Material(
           color: color,
           shape: shape.copyWith(
-            side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6)),
+            side: BorderSide(color: accent.withValues(alpha: .4)),
           ),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                child: AnimatedSize(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.bottomRight,
-                  child: typing
-                      ? const TypingDots()
-                      : Text(
-                          text,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: cs.onSurface, height: 1.35),
-                        ),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  accent.withValues(alpha: dark ? .16 : .10),
+                  accent.withValues(alpha: .015),
+                ],
+              ),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: AnimatedSize(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.bottomRight,
+                    child: typing
+                        ? const TypingDots()
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(icon, size: 16, color: accent),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            color: accent,
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: accent,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                text,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: cs.onSurface,
+                                      height: 1.32,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ),
               ),
             ),

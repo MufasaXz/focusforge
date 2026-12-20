@@ -63,6 +63,18 @@ class MainActivity : FlutterFragmentActivity() {
         pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.focusforge/pip").also { ch ->
             ch.setMethodCallHandler { call, result ->
             when (call.method) {
+                "shareApp" -> {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "https://play.google.com/store/apps/details?id=$packageName")
+                    }
+                    try {
+                        startActivity(Intent.createChooser(share, null))
+                        result.success(null)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        result.error("unavailable", "No share sheet available", null)
+                    }
+                }
                 "schedule" -> {
                     val items = call.argument<List<Map<String, Any?>>>("items")
                     val sound = call.argument<Boolean>("sound") ?: true

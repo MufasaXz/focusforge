@@ -2,7 +2,7 @@
 //
 // WHAT INVARIANT: Pip stands on Home and says hello once per launch, a hello
 // that takes turns with what Pip has noticed; its tips
-// are rare — none within six hours of the last, none with tips paused; left
+// are rare — none within 17 minutes of the last, none with tips paused; left
 // alone it stays standing and awake; every
 // animation ends, so the page settles; a tap opens the chat.
 //
@@ -154,15 +154,15 @@ void main() {
     expect(rigOf(tester).sitting, isFalse);
   });
 
-  testWidgets('tips are rare: none within six hours, none when paused', (
+  testWidgets('tips are rare: none within 17 minutes, none when paused', (
     tester,
   ) async {
-    // Seen a minute ago, so no hello either; a tip an hour ago.
+    // Seen a minute ago, so no hello either; a tip 10 minutes ago.
     await pumpHome(
       tester,
       memory: AssistantMemory(
         lastSeen: DateTime.now().subtract(const Duration(minutes: 1)),
-        lastTipAt: DateTime.now().subtract(const Duration(hours: 1)),
+        lastTipAt: DateTime.now().subtract(const Duration(minutes: 10)),
       ),
     );
     await wait(tester, const Duration(seconds: 45));
@@ -175,7 +175,7 @@ void main() {
       tester,
       memory: AssistantMemory(
         lastSeen: DateTime.now().subtract(const Duration(minutes: 1)),
-        lastTipAt: DateTime.now().subtract(const Duration(hours: 7)),
+        lastTipAt: DateTime.now().subtract(const Duration(minutes: 18)),
       ),
     );
     await wait(tester, const Duration(seconds: 40));
@@ -189,14 +189,14 @@ void main() {
     );
   });
 
-  testWidgets('a new launch cannot bypass the six-hour speech cooldown', (
+  testWidgets('a new launch cannot bypass the 17-minute speech cooldown', (
     tester,
   ) async {
     final container = await pumpHome(
       tester,
       memory: AssistantMemory(
         lastSeen: DateTime.now().subtract(const Duration(hours: 4)),
-        lastTipAt: DateTime.now().subtract(const Duration(hours: 4)),
+        lastTipAt: DateTime.now().subtract(const Duration(minutes: 15)),
         helloTurn: 1,
       ),
     );

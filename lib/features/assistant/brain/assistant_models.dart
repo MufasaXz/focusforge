@@ -423,7 +423,6 @@ class Say {
 
   final Copy? copy;
   final ChatCard? card;
-
 }
 
 /// Pip's whole answer to one request.
@@ -442,10 +441,18 @@ class AssistantReply {
   final List<Copy> thinking;
 }
 
+enum PipDestination { chat, insights, goals, review, share }
+
 /// Something Pip says from the home screen, and what tapping it does.
 @immutable
 class BuddyPrompt {
-  const BuddyPrompt(this.copy, this.action, {this.happy = false});
+  const BuddyPrompt(
+    this.copy,
+    this.action, {
+    this.happy = false,
+    this.destination = PipDestination.chat,
+  });
+  final PipDestination destination;
 
   final Copy copy;
   final AssistantAction action;
