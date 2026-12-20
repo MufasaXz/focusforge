@@ -21,9 +21,11 @@ install -d -m 700 "$symbols"
 args=(--dart-define=FOCUSFORGE_PLAY=true
       "--dart-define=FOCUSFORGE_VERSION=$name"
       "--dart-define=FOCUSFORGE_BUILD=$number"
-      --obfuscate "--split-debug-info=$symbols")
+      "--split-debug-info=$symbols")
 if [[ $action == release ]]; then
-  "$cli" release android -- "--build-name=$name" "--build-number=$number" "${args[@]}"
+  # Shorebird always produces the Play AAB. Request its matching APK as well.
+  "$cli" release android --obfuscate --artifact=apk "--flutter-version=${FOCUSFORGE_FLUTTER_VERSION:-3.50.2}" \
+    "--build-name=$name" "--build-number=$number" "${args[@]}"
 else
-  "$cli" patch android --release-version="$version" -- "${args[@]}"
+  "$cli" patch android --release-version="$version" "${args[@]}"
 fi
