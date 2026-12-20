@@ -1,6 +1,10 @@
 import '../models/study_avatar.dart';
 
 import 'dart:async';
+import 'dart:convert';
+
+import 'study_totals.dart';
+import 'local_store.dart';
 
 import '../models/icon_registry.dart';
 import 'profile_photo.dart';
@@ -129,7 +133,8 @@ abstract class LeaderboardService {
 /// which is what makes the read a plain ordered query with no composite index
 /// to create and no scan of every week that has ever been played.
 class FirebaseLeaderboardService implements LeaderboardService {
-  FirebaseLeaderboardService({this.firestore});
+  FirebaseLeaderboardService({this.firestore, this.localMinutesBefore});
+  final int Function(int timestamp)? localMinutesBefore;
   final FirebaseFirestore? firestore;
 
   /// True when Firebase has an app to talk to — the same check the parent
@@ -164,17 +169,59 @@ class FirebaseLeaderboardService implements LeaderboardService {
     String? avatarIcon,
     int? avatarColor,
   }) async {
-    await _entries(week)
-        .doc(uid)
-        .set({
-          'ownerUid': uid,
-          'name': name,
-          'avatarPhoto': ?avatarPhoto,
-          'avatarIcon': ?avatarIcon,
-          'avatarColor': ?avatarColor,
-          'minutes': minutes,
-          'level': level,
-          'updatedAt': DateTime.now().millisecondsSinceEpoch,
+    final install = await studyInstall(await LocalStore.open());
+    final row = _entries(week).doc(uid);
+    final prefs = _db.doc('users/$uid/preferences/studyBackup');
+    final before = localMinutesBefore;
+    await _db
+        .runTransaction((tx) async {
+          final old = (await tx.get(row)).data();
+          if (old == null && minutes == 0) return;
+          final backup = (await tx.get(prefs)).data();
+          final settings = jsonDecode(
+            backup?['data'] as String? ?? '{}',
+          ) as Map<String, dynamic>;
+          final saved = settings[boardReceiptKey];
+          final receipts = saved is Map && saved['week'] == week
+              ? Map<String, dynamic>.from(saved)
+              : <String, dynamic>{'week': week};
+          final previous = old?['minutes'] as int? ?? 0;
+          // Before receipts existed a row already included local work through
+          // updatedAt. A fresh installation has none of those old sessions.
+          final legacy = saved == null && old != null
+              ? (before?.call(old['updatedAt'] as int? ?? 0) ?? minutes).clamp(
+                  0,
+                  previous,
+                )
+              : 0;
+          final credited = receipts[install] as int? ?? legacy;
+          final total = boardTotal(
+            previous: previous,
+            local: minutes,
+            credited: old == null ? 0 : credited,
+          );
+          if (old == null || receipts[install] == null || minutes > credited) {
+            if (old == null) receipts.clear();
+            receipts['week'] = week;
+            receipts[install] = minutes;
+            settings[boardReceiptKey] = receipts;
+            tx.set(prefs, {
+              'ownerUid': uid,
+              'version': 1,
+              'data': jsonEncode(settings),
+              'modifiedAt': backup?['modifiedAt'] ?? 0,
+            });
+          }
+          tx.set(row, {
+            'ownerUid': uid,
+            'name': name,
+            'avatarPhoto': ?avatarPhoto,
+            'avatarIcon': ?avatarIcon,
+            'avatarColor': ?avatarColor,
+            'minutes': total,
+            'level': level,
+            'updatedAt': DateTime.now().millisecondsSinceEpoch,
+          });
         })
         .timeout(const Duration(seconds: 12));
   }

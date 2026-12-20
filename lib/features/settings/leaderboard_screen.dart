@@ -85,7 +85,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    final thisWeek = ref.watch(leaderboardWeekHoursProvider);
+    final local = ref.watch(leaderboardWeekHoursProvider);
+    final published = ref.watch(myRankProvider)?.hours ?? 0;
+    final thisWeek = published > local ? published : local;
     final lastWeek = ref.watch(previousWeekHoursProvider);
     final sessions = ref.watch(weekSessionCountProvider);
     final signedIn = !ref.watch(userProvider).isAnonymous;

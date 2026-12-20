@@ -104,7 +104,10 @@ class AchievementsNotifier extends Notifier<List<Achievement>> {
       // Switch synchronously, before any cloud result or session event can
       // present the previous account's cabinet.
       _uid = uid;
-      state = _restoreLocal(_catalogue(), _store.getBoolMap(StoreKeys.achievements));
+      state = _restoreLocal(
+        _catalogue(),
+        _store.getBoolMap(StoreKeys.achievements),
+      );
       _recompute();
       unawaited(_persist());
     });
@@ -832,9 +835,11 @@ final leaderboardProvider = Provider<List<LeaderboardEntry>>((ref) {
   final boardAsync = ref.watch(weekBoardProvider);
   final rows = boardAsync.valueOrNull ?? const <BoardRow>[];
   final myUid = ref.watch(accountUidProvider);
+  final profile = ref.watch(userProvider);
   final communityEnabled = ref.watch(communityBoardEnabledProvider);
 
-  final combined = communityEnabled && boardAsync.hasValue && !boardAsync.hasError
+  final combined =
+      communityEnabled && boardAsync.hasValue && !boardAsync.hasError
       ? _mergeWithCommunity(
           rows,
           CommunityBoardRoster.rowsForWeek(
@@ -848,7 +853,9 @@ final leaderboardProvider = Provider<List<LeaderboardEntry>>((ref) {
     for (final row in combined)
       LeaderboardEntry(
         uid: row.uid,
-        name: row.name,
+        name: row.uid == myUid
+            ? cappedDisplayName(profile.displayName)
+            : row.name,
         hours: row.minutes / 60,
         level: row.level,
         avatarPhoto: row.avatarPhoto,
@@ -885,7 +892,26 @@ final leaderboardServiceProvider = Provider<LeaderboardService>((ref) {
   final service =
       ref.watch(authServiceProvider).usesRemoteCredentials &&
           FirebaseLeaderboardService.isSupported
-      ? FirebaseLeaderboardService()
+      ? FirebaseLeaderboardService(
+          localMinutesBefore: (timestamp) {
+            final day = ref.read(focusCalendarDateProvider);
+            final start = DateTime(
+              day.year,
+              day.month,
+              day.day - day.weekday + 1,
+            );
+            return ref
+                .read(sessionsProvider)
+                .where(
+                  (s) =>
+                      s.completed &&
+                      _ownsBoardTime(ref, s.ownerUid) &&
+                      !s.startedAt.isBefore(start) &&
+                      s.startedAt.millisecondsSinceEpoch <= timestamp,
+                )
+                .fold<int>(0, (sum, s) => sum + s.minutes);
+          },
+        )
       : const UnavailableLeaderboardService();
   ref.onDispose(service.dispose);
   return service;
@@ -1054,7 +1080,7 @@ final leaderboardPublisherProvider = Provider<Future<void> Function()>((ref) {
       10080,
     );
     // A row reading 0m is not a standing; it is an absence with a name on it.
-    if (minutes <= 0) return;
+    if (minutes <= 0 && service is! FirebaseLeaderboardService) return;
 
     final name = cappedDisplayName(ref.read(userProvider).displayName);
     final week = ref.read(currentWeekKeyProvider);

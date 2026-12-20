@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../models/user.dart';
 import 'local_store.dart';
+import 'study_totals.dart';
 
 /// One account's data, either as this device holds it or as the cloud does.
 ///
@@ -185,6 +186,9 @@ class FirebaseStudyBackupBackend implements StudyBackupBackend {
                 if (cloud.containsKey(key)) key: cloud[key],
             };
             revision = storedAt;
+          }
+          if (cloud.containsKey(boardReceiptKey)) {
+            merged = {...merged, boardReceiptKey: cloud[boardReceiptKey]};
           }
           final mine = merged[StoreKeys.stats];
           final ahead = StudyBackupService._further([
