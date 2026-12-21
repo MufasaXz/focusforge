@@ -604,7 +604,6 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
                               ? cs.surfaceContainerHighest
                               : cs.surfaceContainerLowest,
                           onTap: () => _follow(bubble),
-                          destination: bubble.destination,
                         ),
                 ),
               ),
@@ -622,14 +621,12 @@ class _SpeechBubble extends StatelessWidget {
     super.key,
     required this.text,
     required this.typing,
-    required this.destination,
     required this.color,
     required this.onTap,
   });
 
   final String text;
   final bool typing;
-  final PipDestination destination;
   final Color color;
   final VoidCallback onTap;
 
@@ -637,20 +634,12 @@ class _SpeechBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = cs.primary;
-    final (icon, label) = switch (destination) {
-      PipDestination.chat => (Icons.auto_awesome_rounded, 'Pip'),
-      PipDestination.insights => (Icons.bar_chart_rounded, 'Study insights'),
-      PipDestination.goals => (Icons.check_circle_outline, 'To-dos'),
-      PipDestination.review => (Icons.star_outline_rounded, 'Google Play'),
-      PipDestination.share => (Icons.ios_share_rounded, 'Share app'),
-    };
     const shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.only(
-        topLeft: Radius.circular(23),
+        topLeft: Radius.circular(18),
         topRight: Radius.circular(18),
         bottomLeft: Radius.circular(18),
-        bottomRight: Radius.circular(9),
+        bottomRight: Radius.circular(5),
       ),
     );
     return Semantics(
@@ -671,80 +660,30 @@ class _SpeechBubble extends StatelessWidget {
         child: Material(
           color: color,
           shape: shape.copyWith(
-            side: BorderSide(color: accent.withValues(alpha: .4)),
+            side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6)),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  accent.withValues(alpha: dark ? .16 : .10),
-                  accent.withValues(alpha: .015),
-                ],
-              ),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                  child: AnimatedSize(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.bottomRight,
-                    child: typing
-                        ? const TypingDots()
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(icon, size: 16, color: accent),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                            color: accent,
-                                          ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 14,
-                                    color: accent,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                text,
-                                maxLines: 4,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: cs.onSurface,
-                                      height: 1.32,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                              ),
-                            ],
-                          ),
-                  ),
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.bottomRight,
+                  child: typing
+                      ? const TypingDots()
+                      : Text(
+                          text,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: cs.onSurface, height: 1.35),
+                        ),
                 ),
               ),
             ),
