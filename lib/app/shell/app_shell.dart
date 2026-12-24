@@ -2,6 +2,7 @@ import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/app_update_gate.dart';
 import '../../shared/widgets/rate_app_gate.dart';
+import '../../shared/widgets/support_developer_gate.dart';
 import '../../core/services/widget_service.dart';
 
 import 'dart:async';
@@ -273,8 +274,10 @@ class _AppShellState extends ConsumerState<AppShell>
         );
       },
       child: AppUpdateGate(
-        child: RateAppGate(
-          child: RepaintBoundary(child: widget.navigationShell),
+        child: SupportDeveloperGate(
+          child: RateAppGate(
+            child: RepaintBoundary(child: widget.navigationShell),
+          ),
         ),
       ),
     );

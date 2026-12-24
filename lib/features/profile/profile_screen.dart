@@ -20,6 +20,7 @@ import '../../shared/widgets/app_page.dart';
 import '../../shared/widgets/icon_badge.dart';
 import '../../shared/widgets/pressable.dart';
 import '../../shared/widgets/stagger.dart';
+import '../../shared/widgets/support_developer_gate.dart';
 import '../../shared/widgets/tonal_panel.dart';
 import '../settings/account_gate.dart';
 import '../settings/settings_support.dart';
@@ -43,6 +44,10 @@ Future<void> _openSetting(
   WidgetRef ref,
   _SettingSpec spec,
 ) async {
+  if (spec.onTap != null) {
+    spec.onTap!();
+    return;
+  }
   final route = spec.routeName;
   if (route == null) return;
 
@@ -148,6 +153,12 @@ class ProfileScreen extends ConsumerWidget {
         label: context.tr("About FocusForge"),
         routeName: AppRoutes.about,
         trailing: 'v$_appVersion',
+      ),
+      _SettingSpec(
+        icon: Icons.favorite_outline_rounded,
+        label: context.tr("Support the developer"),
+        trailing: context.tr("UPI · PayPal · Ko-fi · Binance"),
+        onTap: () => unawaited(showSupportDeveloperDialog(context)),
       ),
     ];
 
@@ -1272,6 +1283,7 @@ class _SettingSpec {
     this.trailing,
     this.trailingColor,
     this.locked = false,
+    this.onTap,
   });
 
   final IconData icon;
@@ -1282,6 +1294,9 @@ class _SettingSpec {
 
   /// Marks a destination that needs a linked account, without hiding it.
   final bool locked;
+
+  /// Optional in-place action instead of route navigation.
+  final VoidCallback? onTap;
 }
 
 class _SettingTile extends StatelessWidget {

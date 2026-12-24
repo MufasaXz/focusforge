@@ -8,6 +8,8 @@ import 'package:focusforge/app/theme/app_theme.dart';
 import 'package:focusforge/core/models/social.dart';
 import 'package:focusforge/core/models/user.dart';
 import 'package:focusforge/core/providers/app_providers.dart';
+import 'package:focusforge/core/providers/support_prompt_providers.dart';
+import 'package:focusforge/core/services/support_prompt_service.dart';
 import 'package:focusforge/core/providers/shield_providers.dart';
 import 'package:focusforge/core/providers/social_providers.dart';
 import 'package:focusforge/core/providers/usage_providers.dart';
@@ -36,6 +38,9 @@ void main() {
     container = ProviderContainer(
       overrides: [
         localStoreProvider.overrideWithValue(store),
+        supportPromptServiceProvider.overrideWithValue(
+          SupportPromptService(store, enabled: false),
+        ),
         shieldServiceProvider.overrideWithValue(engine),
         installedAppsProvider.overrideWith((ref) async => const []),
         appUsageTodayProvider.overrideWith((ref) async => const {}),

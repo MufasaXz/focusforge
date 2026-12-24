@@ -14,6 +14,8 @@ import 'package:focusforge/core/models/user.dart';
 import 'package:focusforge/core/models/focus_goal.dart';
 import 'package:focusforge/core/models/study.dart';
 import 'package:focusforge/core/providers/app_providers.dart';
+import 'package:focusforge/core/providers/support_prompt_providers.dart';
+import 'package:focusforge/core/services/support_prompt_service.dart';
 import 'package:focusforge/core/providers/goal_planner_providers.dart';
 import 'package:focusforge/core/providers/shield_providers.dart';
 import 'package:focusforge/core/providers/social_providers.dart';
@@ -97,6 +99,9 @@ void main() {
     container = ProviderContainer(
       overrides: [
         localStoreProvider.overrideWithValue(store),
+        supportPromptServiceProvider.overrideWithValue(
+          SupportPromptService(store, enabled: false),
+        ),
         authServiceProvider.overrideWithValue(auth),
         shieldServiceProvider.overrideWithValue(RecordingShieldService()),
       ],

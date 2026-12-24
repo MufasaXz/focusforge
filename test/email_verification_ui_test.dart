@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:focusforge/app/theme/app_theme.dart';
 import 'package:focusforge/app/router.dart';
 import 'package:focusforge/core/providers/app_providers.dart';
+import 'package:focusforge/core/providers/support_prompt_providers.dart';
+import 'package:focusforge/core/services/support_prompt_service.dart';
 import 'package:focusforge/core/models/user.dart';
 import 'package:focusforge/core/services/auth_service.dart';
 import 'package:focusforge/core/services/local_store.dart';
@@ -115,6 +117,9 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         localStoreProvider.overrideWithValue(store),
+        supportPromptServiceProvider.overrideWithValue(
+          SupportPromptService(store, enabled: false),
+        ),
         authServiceProvider.overrideWithValue(auth),
       ],
     );

@@ -125,9 +125,11 @@ void main() {
         expect(find.text('About FocusForge').hitTestable(), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Account'),
-          160,
+          -160,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.text('Account'));
+        await tester.pumpAndSettle();
         expect(find.text('Account').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
