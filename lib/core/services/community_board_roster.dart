@@ -26,7 +26,7 @@ class _CommunityMember {
 class CommunityBoardRoster {
   const CommunityBoardRoster._();
 
-  static const int maxWeeklyMinutes = 6000; // 100h weekly ceiling
+  static const int maxWeeklyMinutes = 2400; // 40h weekly ceiling
   static const int _weekHours = 7 * 24;
   static const int _weekMinutes = _weekHours * 60;
 
@@ -194,22 +194,23 @@ class CommunityBoardRoster {
         ),
       );
 
-    // Minutes gained per hour (averaged over each 4-hour window):
-    // - Fast tier (slots 0..5):   ~27..34 min/hr (~1h48m .. 2h16m per 4h)
-    // - Medium tier (slots 6..13): ~13..18 min/hr (~52m .. 1h12m per 4h)
-    // - Steady tier (slots 14..19): ~6..9 min/hr (~24m .. 36m per 4h)
-    final hourlyRates = List<double>.filled(_members.length, 15.0);
+    // Minutes gained per hour: calibrated so mid-week (Thu morning, ~74h elapsed)
+    // tops out around 15-16h and grows slowly every hour from there.
+    // - Fast tier (slots 0..5):    ~9.5..12.6 min/hr (~38m..50m per 4h, ~27..36h/wk)
+    // - Medium tier (slots 6..13): ~5.5..8.8 min/hr  (~22m..35m per 4h, ~16..25h/wk)
+    // - Steady tier (slots 14..19): ~2.5..4.8 min/hr (~10m..19m per 4h, ~7..14h/wk)
+    final hourlyRates = List<double>.filled(_members.length, 7.0);
     for (var slot = 0; slot < rankedIndices.length; slot++) {
       final idx = rankedIndices[slot];
       final jitter = _hash('$week:j:${_members[idx].id}') % 100;
       if (slot == 0) {
-        hourlyRates[idx] = 32.0 + (jitter % 25) / 10.0; // 32.0..34.4 min/hr
+        hourlyRates[idx] = 11.8 + (jitter % 9) / 10.0; // 11.8..12.6 min/hr
       } else if (slot <= 5) {
-        hourlyRates[idx] = 27.0 + (jitter % 45) / 10.0; // 27.0..31.4 min/hr
+        hourlyRates[idx] = 9.5 + (jitter % 23) / 10.0; // 9.5..11.7 min/hr
       } else if (slot <= 13) {
-        hourlyRates[idx] = 13.0 + (jitter % 50) / 10.0; // 13.0..17.9 min/hr
+        hourlyRates[idx] = 5.5 + (jitter % 34) / 10.0; // 5.5..8.8 min/hr
       } else {
-        hourlyRates[idx] = 6.0 + (jitter % 30) / 10.0; // 6.0..8.9 min/hr
+        hourlyRates[idx] = 2.5 + (jitter % 24) / 10.0; // 2.5..4.8 min/hr
       }
     }
 
@@ -218,10 +219,10 @@ class CommunityBoardRoster {
       final m = _members[i];
       final baseHourly = hourlyRates[i];
 
-      // Independent Monday starting range (~45m to 4h+) so early-week leaders
-      // can be overtaken later in the week by higher-pace grinders.
+      // Small Monday starting range (15..64m) so early-week standings start low
+      // and can still shift as faster profiles overtake early starters.
       final earlyHash = _hash('$week:early:${m.id}');
-      final startMinutes = 45 + (earlyHash % 210); // 45m .. 254m
+      final startMinutes = 15 + (earlyHash % 50); // 15m .. 64m
 
       // Accumulate hourly buckets with slight per-hour variation (0.75x..1.25x)
       // so standings climb every hour with natural non-uniform pacing.

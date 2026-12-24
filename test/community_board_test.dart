@@ -109,11 +109,18 @@ void main() {
       expect(endById[id]!, lessThanOrEqualTo(CommunityBoardRoster.maxWeeklyMinutes));
       gains4h.add(after4hById[id]! - startById[id]!);
     }
-    // Over 4 hours, different profiles advance at distinct paces (~24m .. ~2h20m).
+    // Over 4 hours, different profiles advance slowly at distinct paces (~10m .. ~58m).
     gains4h.sort();
-    expect(gains4h.first, inInclusiveRange(15, 50));
-    expect(gains4h.last, inInclusiveRange(95, 160));
+    expect(gains4h.first, inInclusiveRange(6, 24));
+    expect(gains4h.last, inInclusiveRange(35, 65));
     expect(gains4h.toSet().length, greaterThanOrEqualTo(10));
+
+    // Current mid-week snapshot (Thu 2026-12-24 02:21) stays at or under ~16h 30m.
+    final thuNow = CommunityBoardRoster.rowsForWeek(
+      '2026-12-21',
+      DateTime(2026, 12, 24, 2, 21),
+    );
+    expect(thuNow.first.minutes, lessThanOrEqualTo(16 * 60 + 30));
 
     // Leaders vary across consecutive weeks.
     final weeklyLeaders = <String>{};
