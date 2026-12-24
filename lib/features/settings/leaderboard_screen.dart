@@ -122,9 +122,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
     }
 
     final board = ref.watch(leaderboardProvider);
-    final sampleCount = board
-        .where((e) => e.uid.startsWith('community-'))
-        .length;
     final myRow = ref.watch(myRankProvider);
     final optedIn = ref.watch(boardOptInProvider);
     final available = ref.watch(leaderboardServiceProvider).available;
@@ -191,7 +188,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
               ),
               if (board.isNotEmpty)
                 Text(
-                  context.tr("{0} focusing", [board.length - sampleCount]),
+                  context.tr("{0} focusing", [board.length]),
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -199,14 +196,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             ],
           ),
           const SizedBox(height: Gap.md),
-          if (sampleCount > 0)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Gap.md),
-              child: Text(
-                'Standings include $sampleCount simulated practice profiles.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
           if (!available)
             const _NoBackendCard()
           else ...[

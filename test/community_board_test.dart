@@ -39,17 +39,38 @@ class _EmptyLiveBoard implements LeaderboardService {
 }
 
 void main() {
-  test('roster includes 15 Indian and international names at level 15-20 with valid avatars', () {
+  test('roster includes 20 Indian and international names with valid photos and level avatars', () {
     final rows = CommunityBoardRoster.rowsForWeek(
       '2026-12-07',
       DateTime(2026, 12, 7, 9, 0),
     );
-    expect(rows.length, 15);
-    expect(rows.map((r) => r.name), containsAll(['Shreya', 'Harsh Singh', 'Lucas', 'Maya']));
+    expect(rows.length, 20);
+    expect(
+      rows.map((r) => r.name),
+      containsAll([
+        'Shreya',
+        'Harsh Singh',
+        'Lucas',
+        'Maya',
+        'Prakhar',
+        'Raj',
+        'Sahil',
+        'Kunal',
+        'Ishaan',
+      ]),
+    );
+    final byId = {for (final r in rows) r.uid: r};
+    expect(byId['community-sahil']!.level, 10);
+    expect(byId['community-sahil']!.avatarIcon, 'portrait_orbit');
+    expect(byId['community-kunal']!.level, 20);
+    expect(byId['community-kunal']!.avatarIcon, 'portrait_nova');
+    expect(byId['community-ishaan']!.level, 30);
+    expect(byId['community-ishaan']!.avatarIcon, 'portrait_frost');
+
     var photoCount = 0;
     for (final row in rows) {
-      expect(row.level, inInclusiveRange(15, 20));
-      expect(row.minutes, lessThan(600));
+      expect(row.level, inInclusiveRange(10, 30));
+      expect(row.minutes, lessThanOrEqualTo(CommunityBoardRoster.maxWeeklyMinutes));
       if (row.avatarPhoto != null) {
         expect(ProfilePhoto.valid(row.avatarPhoto), isNotNull, reason: row.uid);
         photoCount++;
@@ -61,28 +82,38 @@ void main() {
         expect(row.avatarColor, isNotNull);
       }
     }
-    expect(photoCount, 6);
+    expect(photoCount, 8);
   });
 
-  test('hours grow monotonically under 10h and shift leaders across and within weeks', () {
+  test('hours grow every hour at varied paces and shift leaders across and within weeks', () {
     final mondayMorning = DateTime(2026, 12, 7, 1, 0);
+    final fourHoursLater = DateTime(2026, 12, 7, 5, 0);
     final midWeek = DateTime(2026, 12, 10, 14, 0);
     final sundayNight = DateTime(2026, 12, 13, 23, 0);
 
     final start = CommunityBoardRoster.rowsForWeek('2026-12-07', mondayMorning);
+    final after4h = CommunityBoardRoster.rowsForWeek('2026-12-07', fourHoursLater);
     final mid = CommunityBoardRoster.rowsForWeek('2026-12-07', midWeek);
     final end = CommunityBoardRoster.rowsForWeek('2026-12-07', sundayNight);
 
     final startById = {for (final r in start) r.uid: r.minutes};
+    final after4hById = {for (final r in after4h) r.uid: r.minutes};
     final midById = {for (final r in mid) r.uid: r.minutes};
     final endById = {for (final r in end) r.uid: r.minutes};
 
+    final gains4h = <int>[];
     for (final id in startById.keys) {
-      expect(startById[id]!, lessThanOrEqualTo(midById[id]!));
+      expect(startById[id]!, lessThan(after4hById[id]!));
+      expect(after4hById[id]!, lessThanOrEqualTo(midById[id]!));
       expect(midById[id]!, lessThanOrEqualTo(endById[id]!));
-      expect(startById[id]!, inInclusiveRange(40, 260));
-      expect(endById[id]!, lessThan(600));
+      expect(endById[id]!, lessThanOrEqualTo(CommunityBoardRoster.maxWeeklyMinutes));
+      gains4h.add(after4hById[id]! - startById[id]!);
     }
+    // Over 4 hours, different profiles advance at distinct paces (~24m .. ~2h20m).
+    gains4h.sort();
+    expect(gains4h.first, inInclusiveRange(15, 50));
+    expect(gains4h.last, inInclusiveRange(95, 160));
+    expect(gains4h.toSet().length, greaterThanOrEqualTo(10));
 
     // Leaders vary across consecutive weeks.
     final weeklyLeaders = <String>{};
@@ -101,7 +132,7 @@ void main() {
       final wk = weekKey(mon);
       final monLeader = CommunityBoardRoster.rowsForWeek(
         wk,
-        mon.add(const Duration(hours: 2)),
+        mon.add(const Duration(hours: 1)),
       ).first.uid;
       final sunLeader = CommunityBoardRoster.rowsForWeek(
         wk,
@@ -133,7 +164,7 @@ void main() {
     await container.read(weekBoardProvider.future);
 
     final entries = container.read(leaderboardProvider);
-    expect(entries.length, 16);
+    expect(entries.length, 21);
     expect(entries.where((e) => e.isMe).single.name, 'Sudeep');
     for (var i = 1; i < entries.length; i++) {
       expect(entries[i - 1].hours, greaterThanOrEqualTo(entries[i].hours));

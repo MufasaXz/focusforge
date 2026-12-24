@@ -20,14 +20,15 @@ class _CommunityMember {
   final int? avatarColor;
 }
 
-/// Deterministic weekly progression for starter community participants so the
-/// weekly leaderboard shows natural, slowly growing activity under 10 hours
-/// per week with shifting leaders across weeks and within each week.
+/// Deterministic weekly progression for recurring community participants on the
+/// weekly board, with varied hourly study paces and shifting leaders across
+/// weeks and within each week.
 class CommunityBoardRoster {
   const CommunityBoardRoster._();
 
-  static const int maxWeeklyMinutes = 585; // 9h 45m (< 10h)
-  static const int _weekMinutes = 7 * 24 * 60;
+  static const int maxWeeklyMinutes = 6000; // 100h weekly ceiling
+  static const int _weekHours = 7 * 24;
+  static const int _weekMinutes = _weekHours * 60;
 
   static const List<_CommunityMember> _members = [
     _CommunityMember(
@@ -122,6 +123,36 @@ class CommunityBoardRoster {
       level: 16,
       avatarIcon: 'portrait_sage',
     ),
+    _CommunityMember(
+      id: 'community-prakhar',
+      name: 'Prakhar',
+      level: 17,
+      avatarPhoto: CommunityAvatars.prakhar,
+    ),
+    _CommunityMember(
+      id: 'community-raj',
+      name: 'Raj',
+      level: 19,
+      avatarPhoto: CommunityAvatars.raj,
+    ),
+    _CommunityMember(
+      id: 'community-sahil',
+      name: 'Sahil',
+      level: 10,
+      avatarIcon: 'portrait_orbit',
+    ),
+    _CommunityMember(
+      id: 'community-kunal',
+      name: 'Kunal',
+      level: 20,
+      avatarIcon: 'portrait_nova',
+    ),
+    _CommunityMember(
+      id: 'community-ishaan',
+      name: 'Ishaan',
+      level: 30,
+      avatarIcon: 'portrait_frost',
+    ),
   ];
 
   static DateTime _parseWeekMonday(String week, DateTime fallbackNow) {
@@ -155,7 +186,7 @@ class CommunityBoardRoster {
     final monday = _parseWeekMonday(week, now);
     final elapsed = now.difference(monday).inMinutes.clamp(0, _weekMinutes);
 
-    // Order participants differently each week so anyone can rise to the top.
+    // Shuffle weekly pace tiers so leaders rotate naturally across weeks.
     final rankedIndices = List<int>.generate(_members.length, (i) => i)
       ..sort(
         (a, b) => _hash('$week:cap:${_members[a].id}').compareTo(
@@ -163,61 +194,53 @@ class CommunityBoardRoster {
         ),
       );
 
-    final weeklyCaps = List<int>.filled(_members.length, 240);
+    // Minutes gained per hour (averaged over each 4-hour window):
+    // - Fast tier (slots 0..5):   ~27..34 min/hr (~1h48m .. 2h16m per 4h)
+    // - Medium tier (slots 6..13): ~13..18 min/hr (~52m .. 1h12m per 4h)
+    // - Steady tier (slots 14..19): ~6..9 min/hr (~24m .. 36m per 4h)
+    final hourlyRates = List<double>.filled(_members.length, 15.0);
     for (var slot = 0; slot < rankedIndices.length; slot++) {
       final idx = rankedIndices[slot];
-      final jitter = _hash('$week:j:${_members[idx].id}') % 25;
+      final jitter = _hash('$week:j:${_members[idx].id}') % 100;
       if (slot == 0) {
-        weeklyCaps[idx] = 550 + (jitter % 36); // 550..585m (< 10h)
-      } else if (slot <= 2) {
-        weeklyCaps[idx] = 480 + (jitter % 55); // 480..534m
-      } else if (slot <= 6) {
-        weeklyCaps[idx] = 340 + slot * 14 + jitter; // ~380..450m
-      } else if (slot <= 11) {
-        weeklyCaps[idx] = 225 + (slot - 7) * 18 + jitter; // ~225..320m
+        hourlyRates[idx] = 32.0 + (jitter % 25) / 10.0; // 32.0..34.4 min/hr
+      } else if (slot <= 5) {
+        hourlyRates[idx] = 27.0 + (jitter % 45) / 10.0; // 27.0..31.4 min/hr
+      } else if (slot <= 13) {
+        hourlyRates[idx] = 13.0 + (jitter % 50) / 10.0; // 13.0..17.9 min/hr
       } else {
-        weeklyCaps[idx] = 140 + (slot - 12) * 18 + (jitter % 20); // ~140..200m
-      }
-      if (weeklyCaps[idx] > maxWeeklyMinutes) {
-        weeklyCaps[idx] = maxWeeklyMinutes;
+        hourlyRates[idx] = 6.0 + (jitter % 30) / 10.0; // 6.0..8.9 min/hr
       }
     }
 
     final rows = <BoardRow>[];
     for (var i = 0; i < _members.length; i++) {
       final m = _members[i];
-      final cap = weeklyCaps[i];
+      final baseHourly = hourlyRates[i];
 
-      // Independent Monday starting range (~50m to 4h+) so early-week standings
-      // can be overtaken later in the week by slow starters with higher caps.
+      // Independent Monday starting range (~45m to 4h+) so early-week leaders
+      // can be overtaken later in the week by higher-pace grinders.
       final earlyHash = _hash('$week:early:${m.id}');
-      final rawStart = 45 + (earlyHash % 200); // 45m .. 244m (~0.75h .. 4.1h)
-      final startMinutes = rawStart.clamp(40, (cap * 0.65).round());
-      final growth = (cap - startMinutes).clamp(0, maxWeeklyMinutes);
+      final startMinutes = 45 + (earlyHash % 210); // 45m .. 254m
 
-      // Partition growth across 36 scheduled focus sessions spaced through the
-      // week (~every 3-4h across days). Active sessions accrue minute-by-minute.
-      const blocks = 36;
-      var earnedGrowth = 0;
-      if (growth > 0 && elapsed > 0) {
-        final slotSpan = (_weekMinutes - 120) ~/ blocks;
-        var completedProgress = 0.0;
-        for (var b = 0; b < blocks; b++) {
-          final jitter = _hash('$week:blk:${m.id}:$b') % (slotSpan - 45).clamp(1, slotSpan);
-          final sessionStart = 15 + b * slotSpan + jitter;
-          final sessionLen = 25 + (_hash('$week:len:${m.id}:$b') % 26); // 25..50m
-          if (elapsed >= sessionStart) {
-            final ratio = ((elapsed - sessionStart) / sessionLen).clamp(0.0, 1.0);
-            completedProgress += ratio;
-          }
+      // Accumulate hourly buckets with slight per-hour variation (0.75x..1.25x)
+      // so standings climb every hour with natural non-uniform pacing.
+      var earned = 0.0;
+      if (elapsed > 0) {
+        final fullHours = elapsed ~/ 60;
+        final partialMinutes = elapsed % 60;
+        for (var h = 0; h < fullHours; h++) {
+          final wave = 0.75 + (_hash('$week:hr:${m.id}:$h') % 51) / 100.0;
+          earned += baseHourly * wave;
         }
-        final bias = ((_hash('$week:pace:${m.id}') % 5) - 2) * 0.08;
-        final frac = (completedProgress / blocks).clamp(0.0, 1.0);
-        final curved = (frac + bias * frac * (1 - frac)).clamp(0.0, 1.0);
-        earnedGrowth = (growth * curved).round();
+        if (partialMinutes > 0 && fullHours < _weekHours) {
+          final wave =
+              0.75 + (_hash('$week:hr:${m.id}:$fullHours') % 51) / 100.0;
+          earned += baseHourly * wave * (partialMinutes / 60.0);
+        }
       }
 
-      final totalMinutes = (startMinutes + earnedGrowth).clamp(
+      final totalMinutes = (startMinutes + earned.round()).clamp(
         1,
         maxWeeklyMinutes,
       );
