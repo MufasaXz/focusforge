@@ -71,6 +71,17 @@ The timer also works without an account. Optional study groups and the weekly le
 
 Need help installing an APK? Follow the [installation guide](docs/play-protect.md).
 
+## Support the developer
+
+FocusForge is free, ad-free, and built independently. If it helps you stay focused, you can support its continued development through any of the options below. Every feature stays free.
+
+| Method | Details |
+| :--- | :--- |
+| ![UPI](https://img.shields.io/badge/UPI-ED752E?style=flat-square&logo=googlepay&logoColor=white) | `sudeepyadav7272@okicici` |
+| ![PayPal](https://img.shields.io/badge/PayPal-003087?style=flat-square&logo=paypal&logoColor=white) | [paypal.me/MufasaZx](https://paypal.me/MufasaZx) |
+| ![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?style=flat-square&logo=kofi&logoColor=white) | [ko-fi.com/sudeepxz](https://ko-fi.com/sudeepxz) |
+| ![Binance](https://img.shields.io/badge/Binance%20Pay-F0B90B?style=flat-square&logo=binance&logoColor=181A20) | `1288746648` |
+
 ---
 
 <div align="center">
