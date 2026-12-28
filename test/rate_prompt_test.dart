@@ -8,6 +8,7 @@ import 'package:focusforge/core/providers/app_providers.dart';
 import 'package:focusforge/core/providers/rate_prompt_providers.dart';
 import 'package:focusforge/core/services/local_store.dart';
 import 'package:focusforge/core/services/rate_prompt_service.dart';
+import 'package:focusforge/core/services/support_prompt_service.dart';
 import 'package:focusforge/shared/widgets/rate_app_gate.dart';
 
 void main() {
@@ -91,6 +92,77 @@ void main() {
     expect(launches, 1);
     clock = clock.add(const Duration(days: 365));
     expect(await service.shouldPrompt(), isFalse);
+  });
+
+  test('a store that never opened is not counted as a rating', () async {
+    var clock = DateTime(2026, 12, 1, 10, 0);
+    final service = RatePromptService(
+      store,
+      enabled: true,
+      now: () => clock,
+      openStore: () async => false,
+    );
+    await service.ensureInstalledRecorded();
+    clock = clock.add(const Duration(hours: 2));
+    expect(await service.markRatedAndOpenStore(), isFalse);
+    expect(await service.shouldPrompt(), isTrue);
+  });
+
+  test('the review and support prompts stay a day apart', () async {
+    var clock = DateTime(2026, 12, 1, 10, 0);
+    final rate = RatePromptService(store, enabled: true, now: () => clock);
+    final support = SupportPromptService(
+      store,
+      enabled: true,
+      now: () => clock,
+    );
+    await rate.ensureInstalledRecorded();
+    clock = clock.add(const Duration(hours: 2));
+    expect(await rate.shouldPrompt(), isTrue);
+
+    // Closing the support dialog does not open the review one behind it.
+    await support.markDismissed();
+    expect(await rate.shouldPrompt(), isFalse);
+    clock = clock.add(const Duration(days: 1));
+    expect(await rate.shouldPrompt(), isTrue);
+
+    // Nor the other way round, though support is due again by then.
+    await rate.markDismissed();
+    clock = clock.add(const Duration(hours: 23));
+    expect(await support.shouldPrompt(), isFalse);
+    clock = clock.add(const Duration(hours: 1));
+    expect(await support.shouldPrompt(), isTrue);
+  });
+
+  testWidgets('a phone with no Play Store is told so, in the dialog', (
+    tester,
+  ) async {
+    final service = RatePromptService(
+      store,
+      enabled: true,
+      openStore: () async => false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showRateAppDialog(context, service),
+              child: const Text('Ask'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Ask'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rate on Play Store'));
+    await tester.pumpAndSettle();
+    expect(find.text('Google Play is unavailable.'), findsOneWidget);
+    expect(store.getMap(StoreKeys.ratePrompt)?['rated'], isNull);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enjoying FocusForge?'), findsNothing);
   });
 
   testWidgets(

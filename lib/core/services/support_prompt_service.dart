@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'local_store.dart';
+import 'rate_prompt_service.dart';
 
 typedef SupportClock = DateTime Function();
 
@@ -50,8 +51,12 @@ class SupportPromptService {
 
   Future<bool> shouldPrompt() async {
     if (!enabled) return false;
+    final now = _now();
+    if (RatePromptService.askedRecently(_store, StoreKeys.ratePrompt, now)) {
+      return false;
+    }
     final data = _read();
-    final nowMs = _now().millisecondsSinceEpoch;
+    final nowMs = now.millisecondsSinceEpoch;
 
     final lastInteractedMs = data['lastInteractedAt'] as int?;
     if (lastInteractedMs != null &&

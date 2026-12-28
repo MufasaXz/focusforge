@@ -23,6 +23,10 @@ class RatePromptService {
   static const Duration initialDelay = Duration(minutes: 90);
   static const Duration retryDelay = Duration(days: 2);
   static const int maxDismissals = 3;
+
+  /// How long this prompt and the support prompt stay clear of each other, so
+  /// closing one never opens the other.
+  static const Duration promptSpacing = Duration(days: 1);
   static const String packageId = 'dev.focusforge.focusforge';
 
   static final Uri marketReviewUri = Uri.parse(
@@ -78,6 +82,7 @@ class RatePromptService {
     await ensureInstalledRecorded();
     final data = _read();
     if (data['rated'] == true) return false;
+    if (askedRecently(_store, StoreKeys.supportPrompt, _now())) return false;
 
     final dismissCount = data['dismissCount'] is int
         ? data['dismissCount'] as int
@@ -104,6 +109,24 @@ class RatePromptService {
         retryDelay.inMilliseconds;
   }
 
+  /// Whether the prompt stored under [key] was answered within
+  /// [promptSpacing] of [now].
+  static bool askedRecently(LocalStore store, String key, DateTime now) {
+    final data = store.getMap(key);
+    if (data == null) return false;
+    for (final field in const [
+      'lastDismissedAt',
+      'lastInteractedAt',
+      'ratedAt',
+    ]) {
+      final at = data[field];
+      if (at is! int) continue;
+      final since = now.millisecondsSinceEpoch - at;
+      if (since >= 0 && since < promptSpacing.inMilliseconds) return true;
+    }
+    return false;
+  }
+
   Future<void> markDismissed() async {
     await ensureInstalledRecorded();
     final data = _read();
@@ -118,14 +141,18 @@ class RatePromptService {
     });
   }
 
+  /// Opens the Play Store review page and, once it has opened, stops asking.
+  ///
+  /// Returns false when nothing on the phone could open it. That is not a
+  /// rating, so the prompt stays due for another day.
   Future<bool> markRatedAndOpenStore() async {
     await ensureInstalledRecorded();
-    final data = _read();
+    if (!await _openStore()) return false;
     await _store.setMap(StoreKeys.ratePrompt, {
-      ...data,
+      ..._read(),
       'rated': true,
       'ratedAt': _now().millisecondsSinceEpoch,
     });
-    return _openStore();
+    return true;
   }
 }
