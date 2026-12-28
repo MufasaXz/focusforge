@@ -32,6 +32,8 @@ import 'package:focusforge/core/providers/study_providers.dart';
 import 'package:focusforge/core/models/study.dart';
 import 'package:focusforge/core/services/app_catalog.dart';
 import 'package:focusforge/core/services/local_store.dart';
+import 'package:focusforge/core/providers/support_prompt_providers.dart';
+import 'package:focusforge/core/services/support_prompt_service.dart';
 import 'package:focusforge/core/services/shield_service.dart';
 import 'package:focusforge/features/profile/profile_screen.dart';
 import 'package:focusforge/features/settings/achievements_screen.dart';
@@ -67,6 +69,11 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         localStoreProvider.overrideWithValue(store),
+        // The voluntary support dialog has its own tests; here it would cover
+        // the shell these tests measure.
+        supportPromptServiceProvider.overrideWithValue(
+          SupportPromptService(store, enabled: false),
+        ),
         if (calendar != null) focusCalendarDateProvider.overrideWith(calendar),
         shieldServiceProvider.overrideWithValue(engine),
         installedAppsProvider.overrideWith(
