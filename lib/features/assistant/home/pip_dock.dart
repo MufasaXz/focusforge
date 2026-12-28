@@ -318,7 +318,9 @@ class _PipDockState extends ConsumerState<PipDock> with WidgetsBindingObserver {
             .markRatedAndOpenStore();
         if (!opened && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Google Play is unavailable.')),
+            SnackBar(
+              content: Text(context.tr('Google Play is unavailable.')),
+            ),
           );
         }
       case PipDestination.share:
