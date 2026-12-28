@@ -76,13 +76,19 @@ class MascotPose {
 
 /// A damped spring that eases one value toward a target.
 ///
+/// The spring does not chase [target] itself but a goal that glides there, so
+/// a joint gathers speed when it is sent somewhere new instead of setting off
+/// at full pull in one frame. That soft start is most of what makes Pip look
+/// alive rather than switched.
+///
 /// Stepped with the closed-form solution of a damped oscillator rather than
 /// by numerical integration, so the path it takes is the same at 30, 60 or
 /// 120 frames a second, and a long frame lands exactly where a run of short
 /// ones would have.
 class _Spring {
-  _Spring(this.value, {this.stiffness = 180, this.ratio = 0.8})
-    : target = value;
+  _Spring(this.value, {this.stiffness = 180, this.ratio = 0.8, this.glide = 20})
+    : target = value,
+      _goal = value;
 
   double value;
   double target;
@@ -92,8 +98,16 @@ class _Spring {
   /// Damping ratio: 1 settles without overshoot, below 1 springs past.
   final double ratio;
 
+  /// How fast the goal closes on the target, per second. Higher is snappier.
+  /// Must differ from √[stiffness] when [ratio] is 1.
+  final double glide;
+
+  double _goal;
+
   bool get settled =>
-      (target - value).abs() < 0.0008 && velocity.abs() < 0.0008;
+      (target - value).abs() < 0.0008 &&
+      (target - _goal).abs() < 0.0008 &&
+      velocity.abs() < 0.0008;
 
   void step(double dt) {
     if (dt <= 0) return;
@@ -102,8 +116,14 @@ class _Spring {
       return;
     }
     final w0 = math.sqrt(stiffness);
-    final x = value - target;
-    final v = velocity;
+    // The goal is target + lead·e^(−kt), which pulls the spring along a
+    // particular solution pull·e^(−kt); what is left over rings and decays.
+    final k = glide;
+    final lead = _goal - target;
+    final pull = stiffness * lead / (k * k - 2 * ratio * w0 * k + stiffness);
+    final fall = math.exp(-k * dt);
+    final x = value - target - pull;
+    final v = velocity + k * pull;
     double nx;
     double nv;
     if (ratio >= 0.999) {
@@ -123,13 +143,15 @@ class _Spring {
       nx = e * (x * c + b * s);
       nv = e * (v * c - (a * b + wd * x) * s);
     }
-    value = target + nx;
-    velocity = nv;
+    value = target + pull * fall + nx;
+    velocity = nv - k * pull * fall;
+    _goal = target + lead * fall;
     if (settled) snap();
   }
 
   void snap() {
     value = target;
+    _goal = target;
     velocity = 0;
   }
 }
@@ -216,8 +238,8 @@ class MascotRig extends ChangeNotifier {
 
   final _sit = _Spring(0, stiffness: 90, ratio: 0.9);
   final _sleep = _Spring(0, stiffness: 50, ratio: 1);
-  final _lookX = _Spring(0, stiffness: 320, ratio: 0.9);
-  final _lookY = _Spring(0, stiffness: 320, ratio: 0.9);
+  final _lookX = _Spring(0, stiffness: 260, ratio: 0.95, glide: 34);
+  final _lookY = _Spring(0, stiffness: 260, ratio: 0.95, glide: 34);
   final _tilt = _Spring(0, stiffness: 120, ratio: 0.7);
   final _leftArm = _Spring(restArm, stiffness: 140, ratio: 0.82);
   final _rightArm = _Spring(restArm, stiffness: 140, ratio: 0.82);
@@ -400,12 +422,13 @@ class MascotRig extends ChangeNotifier {
     }
     // A wave and a cheer hold their arms up only while they play.
     if (!_wave.activeAt(_clock) && _rightArm.target == waveArm) {
-      _rightArm.target = _armRest;
+      _rightArm.target = _rightRest;
     }
     if (_cheer.start >= 0 && !_cheer.activeAt(_clock)) {
       _cheer.stop();
       _leftArm.target = _presenting ? presentArm : _armRest;
-      _rightArm.target = _thinking ? 1.15 : _armRest;
+      // Asked to wave in the middle of the cheer: that arm stays up.
+      _rightArm.target = _wave.liveAt(_clock) ? waveArm : _rightRest;
     }
     _notify();
     final busy =
@@ -413,6 +436,9 @@ class MascotRig extends ChangeNotifier {
         _clips.any((c) => c.activeAt(_clock));
     if (!busy) _ticker?.stop();
   }
+
+  /// Where the right hand goes back to: Pip's chin while it thinks.
+  double get _rightRest => _thinking && !_sleeping ? 1.15 : _armRest;
 
   double get _armRest => _sleeping ? 0.3 : (_sitting ? 0.38 : restArm);
 
@@ -457,7 +483,7 @@ class MascotRig extends ChangeNotifier {
     _run();
     if (_reduceMotion) {
       // No motion: a raised hand, put back down on the next change.
-      _rightArm.target = _armRest;
+      _rightArm.target = _rightRest;
     }
   }
 
@@ -467,7 +493,8 @@ class MascotRig extends ChangeNotifier {
     // Pip out of the air in one frame; the first one is still going.
     if (_sleeping || _reduceMotion || _hop.activeAt(_clock)) return;
     _settleIdleGestures();
-    _wave.stop();
+    // The hand carries on from mid-wave instead of dropping in one frame.
+    _wave.fade(_clock);
     _playHop(0.74);
     _squint.play(_clock, 0.95);
     _cheer.play(_clock, 0.74);
@@ -524,7 +551,7 @@ class MascotRig extends ChangeNotifier {
   /// A happy little shimmy, eyes smiling, for good news.
   void wiggle() {
     if (_sleeping || _reduceMotion || _wiggle.activeAt(_clock)) return;
-    _wiggle.play(_clock, 1.3);
+    _wiggle.play(_clock, 1.7);
     _run();
   }
 
@@ -560,7 +587,7 @@ class MascotRig extends ChangeNotifier {
   /// Two small nods, as if listening.
   void nod() {
     if (_sleeping || _reduceMotion || _nod.activeAt(_clock)) return;
-    _nod.play(_clock, 0.9);
+    _nod.play(_clock, 1.3);
     _run();
   }
 
@@ -660,6 +687,8 @@ class MascotRig extends ChangeNotifier {
     _sleep.target = 0;
     _tilt.target = 0;
     _lookY.target = 0;
+    _leftArm.target = _armRest;
+    _rightArm.target = _armRest;
     _puff.stop();
     if (!_reduceMotion) {
       _startle.play(_clock, 0.7);
@@ -696,9 +725,9 @@ class MascotRig extends ChangeNotifier {
       final d = now - _wave.start;
       final envelope =
           _smooth(d / 0.25) * _smooth((_wave.length - d) / 0.3) * w(_wave);
-      rightArm += math.sin(2 * math.pi * 2.6 * d) * 0.3 * envelope;
+      rightArm += math.sin(2 * math.pi * 2.1 * d) * 0.32 * envelope;
       // The head sways along, at half the hand's beat.
-      tilt += math.sin(2 * math.pi * 1.3 * d) * 0.035 * envelope;
+      tilt += math.sin(2 * math.pi * 1.05 * d) * 0.035 * envelope;
     }
 
     var hop = 0.0;
@@ -757,9 +786,9 @@ class MascotRig extends ChangeNotifier {
     if (_wiggle.activeAt(now)) {
       final t = now - _wiggle.start;
       final env = _bell(_wiggle.progressAt(now)) * w(_wiggle);
-      tilt += 0.09 * math.sin(2 * math.pi * 2.6 * t) * env;
-      shiftX += 0.035 * math.sin(2 * math.pi * 1.3 * t) * env;
-      step += 0.6 * math.sin(2 * math.pi * 2.6 * t) * env;
+      tilt += 0.09 * math.sin(2 * math.pi * 1.8 * t) * env;
+      shiftX += 0.035 * math.sin(2 * math.pi * 0.9 * t) * env;
+      step += 0.6 * math.sin(2 * math.pi * 1.8 * t) * env;
       happy = env;
     }
     if (_curious.activeAt(now)) {
@@ -779,7 +808,7 @@ class MascotRig extends ChangeNotifier {
       final t = now - _swing.start;
       kick =
           0.3 *
-          math.sin(2 * math.pi * 1.4 * t) *
+          math.sin(2 * math.pi * 1.1 * t) *
           _bell(_swing.progressAt(now)) *
           w(_swing);
     }
@@ -787,7 +816,7 @@ class MascotRig extends ChangeNotifier {
       final t = now - _nod.start;
       headLag +=
           7 *
-          (0.5 - 0.5 * math.cos(2 * math.pi * 2.2 * t)) *
+          (0.5 - 0.5 * math.cos(2 * math.pi * 1.55 * t)) *
           _bell(_nod.progressAt(now)) *
           w(_nod);
     }

@@ -166,6 +166,59 @@ void main() {
     expect(rig.moving, isFalse);
   });
 
+  testWidgets('an arm gathers speed instead of setting off at full pull', (
+    tester,
+  ) async {
+    final rig = await pumpPip(tester);
+    rig.presenting = true;
+    await tester.pump();
+    final steps = <double>[];
+    var last = rig.pose.leftArm;
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      steps.add(rig.pose.leftArm - last);
+      last = rig.pose.leftArm;
+    }
+    final fastest = steps.reduce((a, b) => a > b ? a : b);
+    expect(steps.first, lessThan(fastest * 0.05));
+    expect(steps.indexOf(fastest), inInclusiveRange(8, 25));
+    // No frame's speed differs much from the one before it.
+    for (var i = 1; i < steps.length; i++) {
+      expect((steps[i] - steps[i - 1]).abs(), lessThan(fastest * 0.2));
+    }
+    await tester.pumpAndSettle();
+    expect(rig.pose.leftArm, MascotRig.presentArm);
+  });
+
+  testWidgets('a cheer mid-wave takes the hand on from where it is', (
+    tester,
+  ) async {
+    final rig = await pumpPip(tester);
+    rig.wave();
+    await play(tester, 600);
+    var last = rig.pose.rightArm;
+    rig.cheer();
+    expect(rig.pose.rightArm, last);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect((rig.pose.rightArm - last).abs(), lessThan(0.16));
+      last = rig.pose.rightArm;
+    }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a wave while thinking puts the hand back on the chin', (
+    tester,
+  ) async {
+    final rig = await pumpPip(tester);
+    rig.thinking = true;
+    await tester.pumpAndSettle();
+    final chin = rig.pose.rightArm;
+    rig.wave();
+    await tester.pumpAndSettle();
+    expect(rig.pose.rightArm, chin);
+  });
+
   testWidgets('reduce motion still cuts straight to the held pose', (
     tester,
   ) async {
