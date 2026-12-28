@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import '../data/community_avatars.dart';
 import 'leaderboard_service.dart';
 
-/// One profile the generated rows are drawn from.
+/// Profile template for a recurring community participant on the weekly board.
 class _CommunityMember {
   const _CommunityMember({
     required this.id,
@@ -22,35 +20,15 @@ class _CommunityMember {
   final int? avatarColor;
 }
 
-/// The generated part of the weekly board: a cast of profiles whose week is
-/// worked out from the date alone, so every phone draws the same standings
-/// with nothing stored or sent.
-///
-/// Each profile studies in blocks at the hours that suit it, and its time
-/// moves when a block ends. How hard anyone works is drawn afresh each week,
-/// so nobody owns the top or the bottom. The week opens with three or four
-/// names, and the rest arrive over the days that follow.
+/// Deterministic weekly progression for recurring community participants on the
+/// weekly board, with varied hourly study paces and shifting leaders across
+/// weeks and within each week.
 class CommunityBoardRoster {
   const CommunityBoardRoster._();
 
-  /// More than anyone keeps up: eight hours a day, every day.
-  static const int maxWeeklyMinutes = 3360;
-  static const int _day = 24 * 60;
-
-  /// How many join over a whole week, from a quiet one to a busy one.
-  static const int minWeekSize = 18;
-  static const int maxWeekSize = 30;
-
-  /// When each kind of student is at a desk: first and last minute of the day.
-  static const _hours = [
-    (300, 1260), // up before the sun
-    (480, 1290), // the school day
-    (660, 1410), // afternoons and evenings
-    (720, 1435), // late nights
-    (420, 1380), // whenever there is time
-  ];
-
-  static const _blocks = [25, 25, 30, 45, 50, 60, 90];
+  static const int maxWeeklyMinutes = 2400; // 40h weekly ceiling
+  static const int _weekHours = 7 * 24;
+  static const int _weekMinutes = _weekHours * 60;
 
   static const List<_CommunityMember> _members = [
     _CommunityMember(
@@ -175,137 +153,6 @@ class CommunityBoardRoster {
       level: 30,
       avatarIcon: 'portrait_frost',
     ),
-    _CommunityMember(
-      id: 'community-aditi',
-      name: 'Aditi Kulkarni',
-      level: 14,
-      avatarIcon: 'biology',
-      avatarColor: 0xFF00796B,
-    ),
-    _CommunityMember(
-      id: 'community-vikram',
-      name: 'Vikram',
-      level: 22,
-      avatarIcon: 'physics',
-      avatarColor: 0xFF283593,
-    ),
-    _CommunityMember(
-      id: 'community-nisha',
-      name: 'Nisha Gupta',
-      level: 12,
-      avatarColor: 0xFFAD1457,
-    ),
-    _CommunityMember(
-      id: 'community-yash',
-      name: 'Yash',
-      level: 18,
-      avatarIcon: 'portrait_sage',
-    ),
-    _CommunityMember(
-      id: 'community-ira',
-      name: 'Ira Banerjee',
-      level: 16,
-      avatarIcon: 'writing',
-      avatarColor: 0xFF5D4037,
-    ),
-    _CommunityMember(
-      id: 'community-dev',
-      name: 'Dev Malhotra',
-      level: 21,
-      avatarIcon: 'portrait_nova',
-    ),
-    _CommunityMember(
-      id: 'community-sana',
-      name: 'Sana Khan',
-      level: 13,
-      avatarColor: 0xFF4527A0,
-    ),
-    _CommunityMember(
-      id: 'community-aryan',
-      name: 'Aryan',
-      level: 17,
-      avatarIcon: 'math',
-      avatarColor: 0xFF1565C0,
-    ),
-    _CommunityMember(
-      id: 'community-pooja',
-      name: 'Pooja Reddy',
-      level: 19,
-      avatarIcon: 'book',
-      avatarColor: 0xFF6A1B9A,
-    ),
-    _CommunityMember(
-      id: 'community-karthik',
-      name: 'Karthik',
-      level: 23,
-      avatarIcon: 'code',
-      avatarColor: 0xFF37474F,
-    ),
-    _CommunityMember(
-      id: 'community-riya',
-      name: 'Riya',
-      level: 11,
-      avatarIcon: 'portrait_orbit',
-    ),
-    _CommunityMember(
-      id: 'community-manav',
-      name: 'Manav Shah',
-      level: 15,
-      avatarColor: 0xFF2E7D32,
-    ),
-    _CommunityMember(
-      id: 'community-zoya',
-      name: 'Zoya',
-      level: 18,
-      avatarIcon: 'art',
-      avatarColor: 0xFFC2185B,
-    ),
-    _CommunityMember(
-      id: 'community-nikhil',
-      name: 'Nikhil Jain',
-      level: 20,
-      avatarIcon: 'history',
-      avatarColor: 0xFF8D6E63,
-    ),
-    _CommunityMember(
-      id: 'community-simran',
-      name: 'Simran Kaur',
-      level: 16,
-      avatarIcon: 'portrait_sage',
-    ),
-    _CommunityMember(
-      id: 'community-omkar',
-      name: 'Omkar',
-      level: 12,
-      avatarColor: 0xFFEF6C00,
-    ),
-    _CommunityMember(
-      id: 'community-emma',
-      name: 'Emma',
-      level: 17,
-      avatarIcon: 'english',
-      avatarColor: 0xFF00838F,
-    ),
-    _CommunityMember(
-      id: 'community-ethan',
-      name: 'Ethan',
-      level: 14,
-      avatarIcon: 'portrait_orbit',
-    ),
-    _CommunityMember(
-      id: 'community-sofia',
-      name: 'Sofia',
-      level: 21,
-      avatarIcon: 'star',
-      avatarColor: 0xFF558B2F,
-    ),
-    _CommunityMember(
-      id: 'community-tanmay',
-      name: 'Tanmay',
-      level: 13,
-      avatarIcon: 'school',
-      avatarColor: 0xFF455A64,
-    ),
   ];
 
   static DateTime _parseWeekMonday(String week, DateTime fallbackNow) {
@@ -325,160 +172,85 @@ class CommunityBoardRoster {
     );
   }
 
-  /// 32-bit FNV-1a with a final mix, so nearby keys land far apart.
+  /// 64-bit-safe FNV-1a-style 32-bit hash for deterministic cross-device seeding.
   static int _hash(String input) {
     var h = 0x811c9dc5;
     for (var i = 0; i < input.length; i++) {
       h ^= input.codeUnitAt(i);
       h = (h * 0x01000193) & 0x7fffffff;
     }
-    h ^= h >> 15;
-    h = (h * 0x2c1b3c6d) & 0x7fffffff;
-    return h ^ (h >> 12);
+    return h;
   }
 
-  /// A steady number from 0 up to 1 for [key].
-  static double _unit(String key) => (_hash(key) % 10007) / 10007;
-
-  static double _between(double low, double high, double at) =>
-      low + (high - low) * at;
-
-  /// The minute of the week at which the profile in place [i] sits down for
-  /// the first time.
-  static int _joinMinute(String week, int i, int openers, int size) {
-    final jitter = _hash('$week:join:$i');
-    if (i < openers) {
-      // Awake when the week turns over, and one very early riser.
-      return const [0, 20, 45, 330][i] + jitter % 15;
-    }
-    // Waking hours only, a few each day, the last by Saturday.
-    const wake = 360;
-    const awake = 990;
-    final share = (i - openers + 1) / (size - openers);
-    final at =
-        (math.pow(share, 1.25) * 5.2 * awake).round() + jitter % 60 - 30;
-    final minute = math.max(0, at);
-    return minute ~/ awake * _day + wake + minute % awake;
-  }
-
-  /// Minutes of study [id] aims for on an ordinary day of [week].
-  static double _pace(String week, String id) {
-    final draw = _unit('$week:pace:$id');
-    final within = _unit('$week:within:$id');
-    if (draw < .07) return _between(340, 430, within); // a huge week
-    if (draw < .27) return _between(210, 310, within);
-    if (draw < .62) return _between(115, 205, within);
-    if (draw < .87) return _between(50, 110, within);
-    return _between(20, 45, within); // barely there
-  }
-
-  /// What [id] has logged by [elapsed] minutes into [week], having started at
-  /// minute [join].
-  static int _minutesBy(String week, String id, int join, int elapsed) {
-    final pace = _pace(week, id);
-    // Some start strong and fade, others finish with a sprint.
-    final drift = _between(-.45, .45, _unit('$week:drift:$id'));
-    final weekend = _between(.65, 1.45, _unit('$week:weekend:$id'));
-    final (opens, closes) = _hours[_hash('hours:$id') % _hours.length];
-    final firstDay = join ~/ _day;
-    var total = 0;
-
-    for (var day = firstDay; day < 7 && day * _day < elapsed; day++) {
-      final key = '$week:$day:$id';
-      var from = opens;
-      var share = 1.0;
-      if (day == firstDay) {
-        final first = 15 + _hash('$key:first') % 21;
-        final end = join % _day + first;
-        if (day * _day + end <= elapsed) total += first;
-        from = math.max(opens, end + 20);
-        share = (closes - from) / (closes - opens);
-      }
-      final mood = _unit('$key:mood');
-      final form = day != firstDay && mood < .1
-          ? 0.0 // a day off
-          : mood > .92
-          ? 1.6 // a day that ran away with them
-          : .65 + mood * .75;
-      final room = closes - from;
-      final aim = math.min(
-        pace *
-            form *
-            share *
-            (1 + drift * (day - 3) / 3) *
-            (day >= 5 ? weekend : 1),
-        room * .8,
-      );
-      if (room <= 0 || aim < 15) continue;
-
-      final blocks = <int>[];
-      var planned = 0;
-      while (aim - planned >= 12) {
-        final length = math.min(
-          _blocks[_hash('$key:len:${blocks.length}') % _blocks.length],
-          (aim - planned).ceil(),
-        );
-        blocks.add(length);
-        planned += length;
-      }
-
-      // The breaks around the blocks share out whatever time is left.
-      final breaks = [
-        for (var i = 0; i <= blocks.length; i++) .25 + _unit('$key:gap:$i'),
-      ];
-      final spread = breaks.fold(0.0, (sum, b) => sum + b);
-      var at = from.toDouble();
-      for (final (i, length) in blocks.indexed) {
-        at += (room - planned) * breaks[i] / spread + length;
-        if (day * _day + at > elapsed) break;
-        total += length;
-      }
-    }
-    return math.min(total, maxWeeklyMinutes);
-  }
-
-  /// The generated rows of [week] as they stand at [now], best first.
   static List<BoardRow> rowsForWeek(String week, DateTime now) {
     final monday = _parseWeekMonday(week, now);
-    // Counted on the calendar: a week with a clock change is still 7 days.
-    final elapsed =
-        (DateTime.utc(now.year, now.month, now.day)
-                    .difference(
-                      DateTime.utc(monday.year, monday.month, monday.day),
-                    )
-                    .inDays *
-                _day +
-            now.hour * 60 +
-            now.minute)
-        .clamp(0, 7 * _day);
+    final elapsed = now.difference(monday).inMinutes.clamp(0, _weekMinutes);
 
-    final cast = [..._members]
-      ..sort((a, b) {
-        final order = _hash('$week:in:${a.id}')
-            .compareTo(_hash('$week:in:${b.id}'));
-        return order != 0 ? order : a.id.compareTo(b.id);
-      });
-    final size =
-        minWeekSize + _hash('$week:size') % (maxWeekSize - minWeekSize + 1);
-    final openers = 3 + _hash('$week:openers') % 2;
-    // Levels creep up over the months, as they do for anyone who keeps going.
-    final weeks = math.max(
-      0,
-      monday.difference(DateTime(2026, 12, 7)).inDays ~/ 7,
-    );
+    // Shuffle weekly pace tiers so leaders rotate naturally across weeks.
+    final rankedIndices = List<int>.generate(_members.length, (i) => i)
+      ..sort(
+        (a, b) => _hash('$week:cap:${_members[a].id}').compareTo(
+          _hash('$week:cap:${_members[b].id}'),
+        ),
+      );
+
+    // Minutes gained per hour: calibrated so mid-week (Thu morning, ~74h elapsed)
+    // tops out around 15-16h and grows slowly every hour from there.
+    // - Fast tier (slots 0..5):    ~9.5..12.6 min/hr (~38m..50m per 4h, ~27..36h/wk)
+    // - Medium tier (slots 6..13): ~5.5..8.8 min/hr  (~22m..35m per 4h, ~16..25h/wk)
+    // - Steady tier (slots 14..19): ~2.5..4.8 min/hr (~10m..19m per 4h, ~7..14h/wk)
+    final hourlyRates = List<double>.filled(_members.length, 7.0);
+    for (var slot = 0; slot < rankedIndices.length; slot++) {
+      final idx = rankedIndices[slot];
+      final jitter = _hash('$week:j:${_members[idx].id}') % 100;
+      if (slot == 0) {
+        hourlyRates[idx] = 11.8 + (jitter % 9) / 10.0; // 11.8..12.6 min/hr
+      } else if (slot <= 5) {
+        hourlyRates[idx] = 9.5 + (jitter % 23) / 10.0; // 9.5..11.7 min/hr
+      } else if (slot <= 13) {
+        hourlyRates[idx] = 5.5 + (jitter % 34) / 10.0; // 5.5..8.8 min/hr
+      } else {
+        hourlyRates[idx] = 2.5 + (jitter % 24) / 10.0; // 2.5..4.8 min/hr
+      }
+    }
 
     final rows = <BoardRow>[];
-    for (final (i, m) in cast.take(size).indexed) {
-      final join = _joinMinute(week, i, openers, size);
-      if (join >= elapsed) continue;
-      final minutes = _minutesBy(week, m.id, join, elapsed);
-      if (minutes <= 0) continue;
+    for (var i = 0; i < _members.length; i++) {
+      final m = _members[i];
+      final baseHourly = hourlyRates[i];
+
+      // Small Monday starting range (15..64m) so early-week standings start low
+      // and can still shift as faster profiles overtake early starters.
+      final earlyHash = _hash('$week:early:${m.id}');
+      final startMinutes = 15 + (earlyHash % 50); // 15m .. 64m
+
+      // Accumulate hourly buckets with slight per-hour variation (0.75x..1.25x)
+      // so standings climb every hour with natural non-uniform pacing.
+      var earned = 0.0;
+      if (elapsed > 0) {
+        final fullHours = elapsed ~/ 60;
+        final partialMinutes = elapsed % 60;
+        for (var h = 0; h < fullHours; h++) {
+          final wave = 0.75 + (_hash('$week:hr:${m.id}:$h') % 51) / 100.0;
+          earned += baseHourly * wave;
+        }
+        if (partialMinutes > 0 && fullHours < _weekHours) {
+          final wave =
+              0.75 + (_hash('$week:hr:${m.id}:$fullHours') % 51) / 100.0;
+          earned += baseHourly * wave * (partialMinutes / 60.0);
+        }
+      }
+
+      final totalMinutes = (startMinutes + earned.round()).clamp(
+        1,
+        maxWeeklyMinutes,
+      );
       rows.add(
         BoardRow(
           uid: m.id,
           name: m.name,
-          minutes: minutes,
-          level: math.min(60, m.level + weeks ~/ (3 + _hash(m.id) % 4)),
+          minutes: totalMinutes,
+          level: m.level,
           avatarPhoto: m.avatarPhoto,
           avatarIcon: m.avatarIcon,
           avatarColor: m.avatarColor,
