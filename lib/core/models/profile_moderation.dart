@@ -209,6 +209,35 @@ abstract final class ProfileModeration {
     return false;
   }
 
+  /// Direction overrides and control characters. They let one row reorder or
+  /// break the text around it; no real name needs them. Joiners stay, since
+  /// Hindi and Persian names use them.
+  static final _unsafeMarks = RegExp(
+    '[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]+',
+  );
+
+  /// A display name read from another person's row, made safe to draw, or
+  /// null when nothing fit to show is left.
+  ///
+  /// The name was checked on the phone that wrote it, but a changed app can
+  /// skip that check, so it is checked again here.
+  static String? fromSharedRow(Object? raw) {
+    if (raw is! String) return null;
+    final name = raw
+        .replaceAll(_unsafeMarks, ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (name.isEmpty || isInappropriateName(name)) return null;
+    if (name.length <= maxDisplayNameLength) return name;
+    final kept = StringBuffer();
+    for (final rune in name.runes) {
+      final next = String.fromCharCode(rune);
+      if (kept.length + next.length > maxDisplayNameLength) break;
+      kept.write(next);
+    }
+    return kept.toString().trim();
+  }
+
   /// Returns null when [raw] is a valid, appropriate display name, or a user-
   /// facing reason explaining why it cannot be saved.
   static String? validateDisplayName(String raw) {

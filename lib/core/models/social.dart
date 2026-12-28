@@ -2,6 +2,8 @@ import '../localization/app_strings.dart';
 
 import 'package:flutter/material.dart';
 
+import 'profile_moderation.dart';
+
 enum AchievementUnit { sessions, days, hours, walkAways, weeklyTargets }
 
 /// A badge. Locked badges show how close the user is rather than hiding.
@@ -126,9 +128,11 @@ class GroupMember {
   factory GroupMember.fromJson(String uid, Map<String, dynamic> data) =>
       GroupMember(
         uid: uid,
-        name: data['name'] as String? ?? 'A student',
-        week: data['week'] as String? ?? '',
-        minutes: data['minutes'] as int? ?? 0,
+        name: ProfileModeration.fromSharedRow(data['name']) ?? 'A student',
+        week: data['week'] is String ? data['week'] as String : '',
+        minutes: data['minutes'] is int
+            ? (data['minutes'] as int).clamp(0, 10080)
+            : 0,
         focusUntil: data['focusUntil'] is int && (data['focusUntil'] as int) > 0
             ? DateTime.fromMillisecondsSinceEpoch(data['focusUntil'] as int)
             : null,

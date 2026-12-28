@@ -7,6 +7,7 @@ import 'study_totals.dart';
 import 'local_store.dart';
 
 import '../models/icon_registry.dart';
+import '../models/profile_moderation.dart';
 import 'profile_photo.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -70,15 +71,13 @@ class BoardRow {
     if (raw is! Map) return null;
     final minutes = raw['minutes'];
     if (minutes is! num) return null;
-    final name = raw['name'];
     final level = raw['level'];
     return BoardRow(
       uid: uid,
-      name: name is String && name.trim().isNotEmpty
-          ? name.trim()
-          : 'A student',
-      minutes: minutes.toInt(),
-      level: level is int && level > 0 ? level : null,
+      name: ProfileModeration.fromSharedRow(raw['name']) ?? 'A student',
+      // A week holds 10080 minutes; the rules refuse more.
+      minutes: minutes.isFinite ? minutes.toInt().clamp(0, 10080) : 0,
+      level: level is int && level > 0 ? level.clamp(1, 999) : null,
       avatarPhoto: ProfilePhoto.valid(raw['avatarPhoto']),
       avatarIcon: validIcon(raw['avatarIcon']),
       avatarColor: validColor(raw['avatarColor']),

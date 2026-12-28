@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:focusforge/core/models/social.dart';
+import 'package:focusforge/core/services/leaderboard_service.dart';
 import 'package:focusforge/app/theme/app_theme.dart';
 import 'package:focusforge/core/models/profile_moderation.dart';
 import 'package:focusforge/core/models/study_avatar.dart';
@@ -197,5 +199,38 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Avatar locked · 14d until next change'), findsOneWidget);
+  });
+
+  test('a name from another phone is made safe before it is drawn', () {
+    String? safe(Object? raw) => ProfileModeration.fromSharedRow(raw);
+    expect(safe('  Priya   Sharma '), 'Priya Sharma');
+    // A direction override would flip the hours printed beside the name.
+    expect(safe('Alex\u202E'), 'Alex');
+    expect(safe('Line\nbreak'), 'Line break');
+    // Hindi and Persian names need their joiners.
+    expect(safe('क्\u200Dष'), 'क्\u200Dष');
+    expect(safe('fuck'), isNull);
+    expect(safe('\u202E\n'), isNull);
+    expect(safe(7), isNull);
+    expect(safe('a' * 200)!.length, 60);
+  });
+
+  test('board and group rows bound what another phone wrote', () {
+    final row = BoardRow.fromJson('x', {
+      'name': 'fuck',
+      'minutes': 99999999,
+      'level': 123456789,
+    })!;
+    expect(row.name, 'A student');
+    expect(row.minutes, 10080);
+    expect(row.level, 999);
+    final member = GroupMember.fromJson('x', {
+      'name': 'Alex\u202E',
+      'week': 7,
+      'minutes': -5,
+    });
+    expect(member.name, 'Alex');
+    expect(member.week, '');
+    expect(member.minutes, 0);
   });
 }
