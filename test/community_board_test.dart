@@ -38,116 +38,124 @@ class _EmptyLiveBoard implements LeaderboardService {
   void dispose() {}
 }
 
-void main() {
-  test('roster includes 20 Indian and international names with valid photos and level avatars', () {
-    final rows = CommunityBoardRoster.rowsForWeek(
-      '2026-12-07',
-      DateTime(2026, 12, 7, 9, 0),
-    );
-    expect(rows.length, 20);
-    expect(
-      rows.map((r) => r.name),
-      containsAll([
-        'Shreya',
-        'Harsh Singh',
-        'Lucas',
-        'Maya',
-        'Prakhar',
-        'Raj',
-        'Sahil',
-        'Kunal',
-        'Ishaan',
-      ]),
-    );
-    final byId = {for (final r in rows) r.uid: r};
-    expect(byId['community-sahil']!.level, 10);
-    expect(byId['community-sahil']!.avatarIcon, 'portrait_orbit');
-    expect(byId['community-kunal']!.level, 20);
-    expect(byId['community-kunal']!.avatarIcon, 'portrait_nova');
-    expect(byId['community-ishaan']!.level, 30);
-    expect(byId['community-ishaan']!.avatarIcon, 'portrait_frost');
+/// Generated rows of week [w] after 2026-12-07, [day] days and [hour] in.
+List<BoardRow> _at(int w, int day, int hour, [int minute = 0]) {
+  final monday = DateTime(2026, 12, 7 + 7 * w);
+  return CommunityBoardRoster.rowsForWeek(
+    weekKey(monday),
+    DateTime(monday.year, monday.month, monday.day + day, hour, minute),
+  );
+}
 
-    var photoCount = 0;
-    for (final row in rows) {
-      expect(row.level, inInclusiveRange(10, 30));
-      expect(row.minutes, lessThanOrEqualTo(CommunityBoardRoster.maxWeeklyMinutes));
+void main() {
+  test('every profile can be drawn: valid photo, mark or colour', () {
+    final seen = <String, BoardRow>{};
+    for (var w = 0; w < 20; w++) {
+      for (final row in _at(w, 6, 23, 59)) {
+        seen[row.uid] = row;
+      }
+    }
+    expect(seen.length, 40);
+    expect(seen.values.map((r) => r.name).toSet().length, 40);
+    for (final row in seen.values) {
+      expect(row.level, inInclusiveRange(10, 60), reason: row.name);
       if (row.avatarPhoto != null) {
         expect(ProfilePhoto.valid(row.avatarPhoto), isNotNull, reason: row.uid);
-        photoCount++;
       } else if (row.avatarIcon != null) {
-        final valid = StudyAvatar.fromId(row.avatarIcon) != null ||
-            AppIcons.names.contains(row.avatarIcon);
-        expect(valid, isTrue, reason: row.avatarIcon);
+        final portrait = StudyAvatar.fromId(row.avatarIcon);
+        expect(
+          portrait?.unlockedAt(row.level!) ??
+              AppIcons.names.contains(row.avatarIcon),
+          isTrue,
+          reason: '${row.name}: ${row.avatarIcon}',
+        );
       } else {
         expect(row.avatarColor, isNotNull);
       }
     }
-    expect(photoCount, 8);
   });
 
-  test('hours grow every hour at varied paces and shift leaders across and within weeks', () {
-    final mondayMorning = DateTime(2026, 12, 7, 1, 0);
-    final fourHoursLater = DateTime(2026, 12, 7, 5, 0);
-    final midWeek = DateTime(2026, 12, 10, 14, 0);
-    final sundayNight = DateTime(2026, 12, 13, 23, 0);
-
-    final start = CommunityBoardRoster.rowsForWeek('2026-12-07', mondayMorning);
-    final after4h = CommunityBoardRoster.rowsForWeek('2026-12-07', fourHoursLater);
-    final mid = CommunityBoardRoster.rowsForWeek('2026-12-07', midWeek);
-    final end = CommunityBoardRoster.rowsForWeek('2026-12-07', sundayNight);
-
-    final startById = {for (final r in start) r.uid: r.minutes};
-    final after4hById = {for (final r in after4h) r.uid: r.minutes};
-    final midById = {for (final r in mid) r.uid: r.minutes};
-    final endById = {for (final r in end) r.uid: r.minutes};
-
-    final gains4h = <int>[];
-    for (final id in startById.keys) {
-      expect(startById[id]!, lessThan(after4hById[id]!));
-      expect(after4hById[id]!, lessThanOrEqualTo(midById[id]!));
-      expect(midById[id]!, lessThanOrEqualTo(endById[id]!));
-      expect(endById[id]!, lessThanOrEqualTo(CommunityBoardRoster.maxWeeklyMinutes));
-      gains4h.add(after4hById[id]! - startById[id]!);
+  test('a week opens with three or four and fills up over the days', () {
+    final sizes = <int>{};
+    for (var w = 0; w < 30; w++) {
+      expect(_at(w, 0, 2).length, 3, reason: 'week $w, early Monday');
+      expect(_at(w, 0, 7).length, inInclusiveRange(3, 5));
+      expect(_at(w, 0, 23).length, inInclusiveRange(6, 12));
+      final byNight = [for (var d = 0; d < 7; d++) _at(w, d, 23, 59).length];
+      for (var d = 1; d < 6; d++) {
+        expect(byNight[d], greaterThan(byNight[d - 1]), reason: 'week $w');
+      }
+      expect(byNight.last, inInclusiveRange(18, 30));
+      sizes.add(byNight.last);
     }
-    // Over 4 hours, different profiles advance slowly at distinct paces (~10m .. ~58m).
-    gains4h.sort();
-    expect(gains4h.first, inInclusiveRange(6, 24));
-    expect(gains4h.last, inInclusiveRange(35, 65));
-    expect(gains4h.toSet().length, greaterThanOrEqualTo(10));
+    expect(sizes.where((s) => s >= 23), isNotEmpty);
+    expect(sizes.length, greaterThan(5), reason: 'weeks differ in size');
+  });
 
-    // Current mid-week snapshot (Thu 2026-12-24 02:21) stays at or under ~16h 30m.
-    final thuNow = CommunityBoardRoster.rowsForWeek(
-      '2026-12-21',
-      DateTime(2026, 12, 24, 2, 21),
+  test('time only grows, in blocks, and never past what a person can do', () {
+    for (var w = 0; w < 6; w++) {
+      var before = <String, int>{};
+      for (var hour = 0; hour < 7 * 24; hour++) {
+        final now = {
+          for (final row in _at(w, hour ~/ 24, hour % 24)) row.uid: row.minutes,
+        };
+        for (final MapEntry(key: id, value: minutes) in before.entries) {
+          expect(now[id], isNotNull, reason: '$id left the board');
+          final gained = now[id]! - minutes;
+          expect(gained, inInclusiveRange(0, 120), reason: '$id at $hour h');
+        }
+        before = now;
+      }
+      for (final minutes in before.values) {
+        expect(
+          minutes,
+          inInclusiveRange(1, CommunityBoardRoster.maxWeeklyMinutes),
+        );
+      }
+    }
+  });
+
+  test('nobody owns the top or the bottom', () {
+    final first = <String, int>{};
+    final last = <String, int>{};
+    final both = <String, Set<bool>>{};
+    var leadChanges = 0;
+    var hugeWeeks = 0;
+    for (var w = 0; w < 40; w++) {
+      final rows = _at(w, 6, 23, 59);
+      first.update(rows.first.uid, (n) => n + 1, ifAbsent: () => 1);
+      last.update(rows.last.uid, (n) => n + 1, ifAbsent: () => 1);
+      for (final (i, row) in rows.indexed) {
+        (both[row.uid] ??= {}).add(i < rows.length / 2);
+      }
+      if (_at(w, 1, 22).first.uid != rows.first.uid) leadChanges++;
+      if (rows.first.minutes >= 40 * 60) hugeWeeks++;
+    }
+    expect(first.length, greaterThanOrEqualTo(15));
+    expect(first.values.every((n) => n <= 6), isTrue, reason: '$first');
+    expect(last.length, greaterThanOrEqualTo(15));
+    expect(both.values.where((halves) => halves.length == 2).length, 40);
+    expect(leadChanges, greaterThan(12), reason: 'leads change mid-week');
+    expect(hugeWeeks, inInclusiveRange(5, 30), reason: 'some huge weeks');
+  });
+
+  test('every phone works out the same board', () {
+    final once = _at(3, 4, 15, 20);
+    final again = _at(3, 4, 15, 20);
+    expect(
+      [for (final r in once) (r.uid, r.minutes, r.level)],
+      [for (final r in again) (r.uid, r.minutes, r.level)],
     );
-    expect(thuNow.first.minutes, lessThanOrEqualTo(16 * 60 + 30));
-
-    // Leaders vary across consecutive weeks.
-    final weeklyLeaders = <String>{};
-    for (var w = 0; w < 8; w++) {
-      final mon = DateTime(2026, 10, 5).add(Duration(days: 7 * w));
-      final wk = weekKey(mon);
-      final sun = mon.add(const Duration(days: 6, hours: 22));
-      weeklyLeaders.add(CommunityBoardRoster.rowsForWeek(wk, sun).first.uid);
-    }
-    expect(weeklyLeaders.length, greaterThanOrEqualTo(4));
-
-    // At least one week exhibits a mid-week lead change between Monday and Sunday.
-    var sawLeadChange = false;
-    for (var w = 0; w < 8; w++) {
-      final mon = DateTime(2026, 10, 5).add(Duration(days: 7 * w));
-      final wk = weekKey(mon);
-      final monLeader = CommunityBoardRoster.rowsForWeek(
-        wk,
-        mon.add(const Duration(hours: 1)),
-      ).first.uid;
-      final sunLeader = CommunityBoardRoster.rowsForWeek(
-        wk,
-        mon.add(const Duration(days: 6, hours: 22)),
-      ).first.uid;
-      if (monLeader != sunLeader) sawLeadChange = true;
-    }
-    expect(sawLeadChange, isTrue);
+    // A clock from before the week, or after it, stays inside the week.
+    expect(
+      CommunityBoardRoster.rowsForWeek('2026-12-07', DateTime(2026, 12, 1)),
+      isEmpty,
+    );
+    expect(
+      CommunityBoardRoster.rowsForWeek('2026-12-07', DateTime(2027))
+          .map((r) => r.minutes),
+      _at(0, 6, 23, 59).map((r) => r.minutes),
+    );
   });
 
   test('leaderboardProvider merges community rows sorted with real user row', () async {
@@ -171,7 +179,10 @@ void main() {
     await container.read(weekBoardProvider.future);
 
     final entries = container.read(leaderboardProvider);
-    expect(entries.length, 21);
+    expect(
+      entries.length,
+      CommunityBoardRoster.rowsForWeek('2026-12-07', now).length + 1,
+    );
     expect(entries.where((e) => e.isMe).single.name, 'Sudeep');
     for (var i = 1; i < entries.length; i++) {
       expect(entries[i - 1].hours, greaterThanOrEqualTo(entries[i].hours));
