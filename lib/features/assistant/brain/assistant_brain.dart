@@ -2262,11 +2262,16 @@ class AssistantBrain {
   AssistantReply _motivate(StudySnapshot s, String? said, int turn) {
     final text = normalize(said ?? '');
     bool any(List<String> words) => words.any(text.contains);
-    final Copy line;
+    final List<Copy> lines;
     if (any(['tired', 'sleepy', 'thak', 'exhausted', 'burn'])) {
-      line = const Copy(
-        'Tired is a signal, not a failure. Try one 15-minute block, or rest properly and come back.',
-      );
+      lines = const [
+        Copy(
+          'Tired is a signal, not a failure. Try one 15-minute block, or rest properly and come back.',
+        ),
+        Copy(
+          'Real rest counts as study prep. Drink some water, close your eyes for ten minutes, then decide.',
+        ),
+      ];
     } else if (any([
       'stress',
       'anxi',
@@ -2275,9 +2280,14 @@ class AssistantBrain {
       'scared',
       'nervous',
     ])) {
-      line = const Copy(
-        'Breathe in for 4, hold for 7, out for 8. Then pick the smallest next step.',
-      );
+      lines = const [
+        Copy(
+          'Breathe in for 4, hold for 7, out for 8. Then pick the smallest next step.',
+        ),
+        Copy(
+          'Write down everything that’s worrying you, then circle the one thing you can do today. Start there.',
+        ),
+      ];
     } else if (any([
       'bored',
       'boring',
@@ -2286,16 +2296,24 @@ class AssistantBrain {
       'lazy',
       'distract',
     ])) {
-      line = const Copy(
-        'Make it smaller: one topic, one 25-minute block, phone in another room.',
-      );
+      lines = const [
+        Copy(
+          'Make it smaller: one topic, one 25-minute block, phone in another room.',
+        ),
+        Copy(
+          'Promise yourself just five minutes. Most of the time, you’ll keep going.',
+        ),
+      ];
     } else {
-      line = const [
+      lines = const [
         Copy('Small blocks add up. Ten minutes still counts.'),
         Copy('You don’t need motivation to start. Starting creates it.'),
         Copy('Compare yourself with last week, not with anyone else.'),
-      ][turn % 3];
+        Copy('Hard today often means easy next month. Stay with it.'),
+        Copy('You’ve done difficult things before. This is one more of them.'),
+      ];
     }
+    final line = lines[turn % lines.length];
     return AssistantReply(
       [
         Say(line),
@@ -2384,108 +2402,122 @@ class AssistantBrain {
     ];
   }
 
-  /// Observations retain priority; the larger learning bank gives quiet
-  /// visits variety. PipDock applies one shared cooldown to every line.
-  List<BuddyPrompt> homeThoughts(StudySnapshot s) => [
-    ...homeTips(s),
-    if (!s.timerRunning) ..._learningThoughts,
-  ];
+  /// What Pip noticed and what it knows, turn about, so half of what it says
+  /// is about this user. The learning lines start from a new place each day.
+  /// PipDock applies one shared cooldown to every line.
+  List<BuddyPrompt> homeThoughts(StudySnapshot s) {
+    final noticed = homeTips(s);
+    if (s.timerRunning) return noticed;
+    const bank = _learningThoughts;
+    final day = DateTime.utc(
+      s.now.year,
+      s.now.month,
+      s.now.day,
+    ).difference(DateTime.utc(2026)).inDays;
+    final known = math.max(noticed.length, 6);
+    return [
+      for (var i = 0; i < known; i++) ...[
+        if (i < noticed.length) noticed[i],
+        bank[(day * 5 + i) % bank.length],
+      ],
+    ];
+  }
 
   static const _learningThoughts = <BuddyPrompt>[
     BuddyPrompt(
-      Copy('Could you explain one idea without looking at your notes?'),
+      Copy('Close your notes for a minute. What can you still explain?'),
       AssistantAction(Act.coach, said: 'explain active recall'),
     ),
     BuddyPrompt(
-      Copy('A mistake can show you exactly what to practise next.'),
+      Copy('Every mistake is a map. It shows exactly what to practise next.'),
       AssistantAction(Act.coach, said: 'explain error log'),
     ),
     BuddyPrompt(
-      Copy('One small question is a good place to start.'),
+      Copy('Stuck on starting? Answer one small question. The rest follows.'),
       AssistantAction(Act.coach, said: 'explain procrastination'),
     ),
     BuddyPrompt(
-      Copy('Mix familiar question types and practise choosing the method.'),
+      Copy('Mix your question types. Choosing the method is half the skill.'),
       AssistantAction(Act.coach, said: 'explain interleaving'),
     ),
     BuddyPrompt(
-      Copy('A short review tomorrow can help today’s learning stick.'),
+      Copy('Five minutes of review tomorrow saves an hour next month.'),
       AssistantAction(Act.coach, said: 'explain spaced repetition'),
     ),
     BuddyPrompt(
-      Copy('Want a practice question? We can do it entirely offline.'),
+      Copy('Fancy a quick question? I’ve got one ready, no internet needed.'),
       AssistantAction(Act.coach, said: 'quiz me on fractions'),
     ),
     BuddyPrompt(
-      Copy('Try teaching one idea in your own words.'),
+      Copy('Teach me something you learned today. I’m a good listener.'),
       AssistantAction(Act.coach, said: 'explain feynman'),
     ),
     BuddyPrompt(
-      Copy('Keep a question beside your notes, not just a heading.'),
+      Copy('Turn your headings into questions. Your notes become a quiz.'),
       AssistantAction(Act.coach, said: 'explain study notes'),
     ),
     BuddyPrompt(
-      Copy('A useful plan leaves room for breaks.'),
+      Copy('A good plan has breaks in it. That’s how it survives the day.'),
       AssistantAction(Act.coach, said: 'I have 40 minutes'),
     ),
     BuddyPrompt(
-      Copy('You can ask me for a hint before seeing an answer.'),
+      Copy('Don’t rush to the answer. Ask me for a hint first.'),
       AssistantAction(Act.coach, said: 'quiz me on probability'),
     ),
     BuddyPrompt(
-      Copy('Check the units as well as the number.'),
+      Copy('Right number, wrong units? Check both before you move on.'),
       AssistantAction(Act.coach, said: 'explain kinematics'),
     ),
     BuddyPrompt(
-      Copy('Rest is part of a study plan, too.'),
+      Copy('Your brain files things away while you rest. Let it.'),
       AssistantAction(Act.coach, said: 'explain burnout'),
     ),
     BuddyPrompt(
-      Copy('An example and a counterexample can make an idea clearer.'),
+      Copy('Find one example that fits the rule and one that breaks it.'),
       AssistantAction(Act.coach, said: 'explain functions'),
     ),
     BuddyPrompt(
-      Copy('Before rereading, see what you can remember.'),
+      Copy('Before you reread a page, see how much you can recall.'),
       AssistantAction(Act.coach, said: 'explain active recall'),
     ),
     BuddyPrompt(
-      Copy('Write down the next step before you take a break.'),
+      Copy('Before a break, write your next step. Coming back gets easier.'),
       AssistantAction(Act.coach, said: 'explain distraction habits'),
     ),
     BuddyPrompt(
-      Copy('A clear explanation is better than extra jargon.'),
+      Copy('If you can say it simply, you’ve understood it.'),
       AssistantAction(Act.coach, said: 'explain essay'),
     ),
     BuddyPrompt(
-      Copy('Check an answer by putting it back into the equation.'),
+      Copy('Put your answer back into the equation. It’ll tell you the truth.'),
       AssistantAction(Act.coach, said: 'solve 2*x + 3 = 11'),
     ),
     BuddyPrompt(
-      Copy('A graph can tell a story. Ask what each axis means.'),
+      Copy('Every graph tells a story. Start with what the axes mean.'),
       AssistantAction(Act.coach, said: 'explain statistics'),
     ),
     BuddyPrompt(
-      Copy('Try one harder question after the basics feel clear.'),
+      Copy('Basics feeling easy? That’s your cue for a harder one.'),
       AssistantAction(Act.coach, said: 'quiz me on derivatives advanced'),
     ),
     BuddyPrompt(
-      Copy('Small, repeatable steps can fit a busy day.'),
+      Copy('Busy day? A small step you repeat beats a big one you skip.'),
       AssistantAction(Act.coach, said: 'explain smart goals'),
     ),
     BuddyPrompt(
-      Copy('Look for the claim, then ask what evidence supports it.'),
+      Copy('Find the claim, then ask: what’s the proof?'),
       AssistantAction(Act.coach, said: 'explain critical reading'),
     ),
     BuddyPrompt(
-      Copy('You do not need a perfect session to make progress.'),
+      Copy('It doesn’t have to be a perfect session. It just has to happen.'),
       AssistantAction(Act.coach, said: 'explain procrastination'),
     ),
     BuddyPrompt(
-      Copy('A tricky question is a chance to check your method.'),
+      Copy('Tricky question? Good. That’s where the learning is.'),
       AssistantAction(Act.coach, said: 'explain error log'),
     ),
     BuddyPrompt(
-      Copy('Your study totals show effort. Practice checks understanding.'),
+      Copy('Hours show effort. A quick test shows what stuck.'),
       AssistantAction(Act.coach, said: 'explain weekly review'),
     ),
   ];
@@ -2547,6 +2579,52 @@ class AssistantBrain {
       );
     }
     if (s.timerRunning) return tips;
+    tips.addAll(_milestones(s));
+    final away = _daysAway(s);
+    if (away != null) {
+      tips.add(
+        BuddyPrompt(
+          Copy('It’s been {0} days. Ten minutes today is enough to be back.', [
+            Count(away),
+          ]),
+          const AssistantAction(Act.focusNow),
+        ),
+      );
+    }
+    final behind = s.boardBehind;
+    if (rank != null &&
+        rank > 1 &&
+        behind != null &&
+        behind < 45 &&
+        s.todayMinutes > 0) {
+      tips.add(
+        BuddyPrompt(
+          Copy('{0} more moves you up to #{1} this week.', [
+            Minutes(behind + 1),
+            Count(rank - 1),
+          ]),
+          const AssistantAction(Act.focusNow),
+        ),
+      );
+    }
+    if (s.todayMinutes == 0 && away == null && _bestTimeIsNow(s)) {
+      tips.add(
+        const BuddyPrompt(
+          Copy('This is usually when you focus best. Shall we use it?'),
+          AssistantAction(Act.focusNow),
+        ),
+      );
+    }
+    if (s.todayMinutes >= 180 && s.sessionsToday >= 4) {
+      tips.add(
+        BuddyPrompt(
+          Copy('{0} already today. A short walk will sharpen the next block.', [
+            Minutes(s.todayMinutes),
+          ]),
+          const AssistantAction(Act.tip),
+        ),
+      );
+    }
     if (s.todayMinutes >= 60 && s.remainingToGoal > 0) {
       tips.add(
         BuddyPrompt(
@@ -2615,6 +2693,15 @@ class AssistantBrain {
           happy: true,
         ),
       );
+    } else if (s.todayMinutes > 0 && s.remainingToGoal <= 25) {
+      tips.add(
+        BuddyPrompt(
+          Copy('Just {0} to today’s goal. One more push!', [
+            Minutes(s.remainingToGoal),
+          ]),
+          const AssistantAction(Act.focusNow),
+        ),
+      );
     } else if (s.now.hour >= 11) {
       tips.add(
         BuddyPrompt(
@@ -2647,6 +2734,21 @@ class AssistantBrain {
             Copy.raw(weak.name),
           ]),
           AssistantAction(Act.plan, arg: weak.id),
+        ),
+      );
+    }
+    final only = s.todayBySubject.length == 1
+        ? s.subjects
+              .where((x) => x.id == s.todayBySubject.keys.first)
+              .firstOrNull
+        : null;
+    if (only != null && s.subjects.length >= 2 && s.todayMinutes >= 120) {
+      tips.add(
+        BuddyPrompt(
+          Copy('All {0} so far today. A different subject can refresh you.', [
+            Copy.raw(only.name),
+          ]),
+          const AssistantAction(Act.plan),
         ),
       );
     }
@@ -2697,5 +2799,85 @@ class AssistantBrain {
       );
     }
     return tips;
+  }
+
+  /// Moments worth a cheer or a look back.
+  List<BuddyPrompt> _milestones(StudySnapshot s) {
+    const report = AssistantAction(Act.report);
+    final hours = const [
+      1000,
+      500,
+      250,
+      100,
+      50,
+      25,
+      10,
+    ].where((h) => s.totalMinutes >= h * 60).firstOrNull;
+    final before = [...s.lastWeekDays, ...s.weekDays.take(s.now.weekday - 1)];
+    final studied = before.where((m) => m > 0).length;
+    return [
+      // Said while the total has only just gone past the mark.
+      if (hours != null &&
+          s.todayMinutes > 0 &&
+          s.totalMinutes - s.todayMinutes < hours * 60)
+        BuddyPrompt(
+          Copy('You’ve passed {0} hours of focus. That’s real work.', [
+            Count(hours),
+          ]),
+          report,
+          happy: true,
+        )
+      else if (studied >= 3 &&
+          s.todayMinutes >= 60 &&
+          before.every((m) => m < s.todayMinutes))
+        BuddyPrompt(
+          Copy('{0} today: your biggest day in a while!', [
+            Minutes(s.todayMinutes),
+          ]),
+          report,
+          happy: true,
+        ),
+      if (s.now.weekday == DateTime.sunday &&
+          s.now.hour >= 17 &&
+          s.weekMinutes >= 60)
+        BuddyPrompt(
+          Copy('The week’s nearly done: {0} of focus. Shall we look back?', [
+            Minutes(s.weekMinutes),
+          ]),
+          report,
+          happy: true,
+        )
+      else if (s.now.weekday == DateTime.monday &&
+          s.now.hour < 15 &&
+          s.todayMinutes == 0 &&
+          s.lastWeekMinutes >= 60)
+        BuddyPrompt(
+          Copy('New week, clean page. Last week you did {0}.', [
+            Minutes(s.lastWeekMinutes),
+          ]),
+          const AssistantAction(Act.focusNow),
+        ),
+    ];
+  }
+
+  /// Days since the last study, when that is three or more and within the two
+  /// weeks the snapshot covers.
+  int? _daysAway(StudySnapshot s) {
+    if (s.todayMinutes > 0) return null;
+    final today = 7 + s.now.weekday - 1;
+    final days = [...s.lastWeekDays, ...s.weekDays];
+    for (var back = 1; back <= today; back++) {
+      if (days[today - back] > 0) return back >= 3 ? back : null;
+    }
+    return null;
+  }
+
+  /// Whether this part of the day holds at least two fifths of a month's
+  /// study, five hours or more of it logged.
+  bool _bestTimeIsNow(StudySnapshot s) {
+    final total = s.dayparts.fold(0, (sum, m) => sum + m);
+    if (total < 300) return false;
+    final now = s.dayparts[StudySnapshot.daypartOf(s.now.hour)];
+    return now >= total * .4 && now == s.dayparts.reduce(math.max);
   }
 }

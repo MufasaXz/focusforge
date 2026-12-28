@@ -417,5 +417,100 @@ void main() {
         'Want a study timetable for your day?',
       ]);
     });
+
+    List<String> keys(StudySnapshot s) => [
+      for (final tip in brain.homeTips(s)) tip.copy.key,
+    ];
+    // A Thursday.
+    final thursday = DateTime(2026, 11, 5, 15);
+
+    test('a few days away gets a small way back, never a scolding', () {
+      const line = 'It’s been {0} days. Ten minutes today is enough to be back.';
+      StudySnapshot after(List<int> week, {int today = 0}) => StudySnapshot(
+        now: thursday,
+        todayMinutes: today,
+        weekDays: week,
+        hasHistory: true,
+      );
+      final away = brain
+          .homeTips(after([30, 0, 0, 0, 0, 0, 0]))
+          .firstWhere((t) => t.copy.key == line);
+      expect(away.copy.args.single, const Count(3));
+      expect(keys(after([0, 30, 0, 0, 0, 0, 0])), isNot(contains(line)));
+      expect(keys(after([30, 0, 0, 25, 0, 0, 0], today: 25)),
+          isNot(contains(line)));
+      expect(keys(after(List.filled(7, 0))), isNot(contains(line)));
+    });
+
+    test('a goal within reach is a push, not a sum', () {
+      final close = keys(snapshot(todayMinutes: 100, goalMinutes: 120));
+      expect(close, contains('Just {0} to today’s goal. One more push!'));
+      expect(
+        close,
+        isNot(contains('{0} left for today’s goal. Shall we start?')),
+      );
+    });
+
+    test('the best time of day is offered only while it is here', () {
+      const line = 'This is usually when you focus best. Shall we use it?';
+      StudySnapshot at(int hour, List<int> parts) => StudySnapshot(
+        now: DateTime(2026, 11, 5, hour),
+        dayparts: parts,
+        hasHistory: true,
+      );
+      expect(keys(at(9, [400, 100, 50, 0])), contains(line));
+      expect(keys(at(15, [400, 100, 50, 0])), isNot(contains(line)));
+      expect(keys(at(9, [90, 0, 0, 0])), isNot(contains(line)));
+    });
+
+    test('a place within reach is not mistaken for a climb', () {
+      final tip = brain
+          .homeTips(
+            StudySnapshot(
+              now: thursday,
+              todayMinutes: 30,
+              boardRank: 5,
+              boardBehind: 20,
+              hasHistory: true,
+            ),
+          )
+          .firstWhere(
+            (t) => t.copy.key == '{0} more moves you up to #{1} this week.',
+          );
+      expect(tip.copy.args, [const Minutes(21), const Count(4)]);
+      expect(AssistantBrain.isClimb(tip), isFalse);
+    });
+
+    test('ten hours is cheered on the day it happens', () {
+      const line = 'You’ve passed {0} hours of focus. That’s real work.';
+      StudySnapshot total(int minutes) => StudySnapshot(
+        now: thursday,
+        todayMinutes: 50,
+        totalMinutes: minutes,
+        hasHistory: true,
+      );
+      expect(keys(total(610)), contains(line));
+      expect(keys(total(590)), isNot(contains(line)));
+      expect(keys(total(700)), isNot(contains(line)));
+    });
+
+    test('half of what Pip says at home is about the user', () {
+      final s = snapshot(todayMinutes: 60, goalMinutes: 120, streak: 4);
+      final noticed = brain.homeTips(s);
+      final thoughts = brain.homeThoughts(s);
+      expect(noticed.length, greaterThanOrEqualTo(3));
+      for (final (i, tip) in noticed.indexed) {
+        expect(thoughts[i * 2].copy.key, tip.copy.key);
+      }
+      final next = brain.homeThoughts(
+        snapshot(
+          todayMinutes: 60,
+          goalMinutes: 120,
+          streak: 4,
+          now: DateTime(2026, 11, 6, 15),
+        ),
+      );
+      expect(next[1].copy.key, isNot(thoughts[1].copy.key));
+    });
   });
 }
