@@ -125,6 +125,7 @@ class _AppShellState extends ConsumerState<AppShell>
     if (state == AppLifecycleState.resumed) {
       ref.read(timerProvider.notifier).sync();
       ref.read(focusCalendarDateProvider.notifier).refresh();
+      _refreshBoardClock();
       // Native onResume starts saved boundaries after a Settings grant. Read
       // those grants/service again on every tab, including Home, so returning
       // from Usage Settings cannot leave Shield labelled inactive from cache.
@@ -173,6 +174,11 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
+  /// Brings the standings up to now, so the rank on the You tab and the one
+  /// Pip talks about match the leaderboard when it opens.
+  void _refreshBoardClock() =>
+      ref.read(boardClockProvider.notifier).state = DateTime.now();
+
   void _select(int displayIndex) {
     final branches = _visibleBranches;
     if (displayIndex < 0 || displayIndex >= branches.length) return;
@@ -186,6 +192,7 @@ class _AppShellState extends ConsumerState<AppShell>
     // otherwise: the bar is at the far edge of the screen from where the
     // content lands. The lightest haptic is enough to say it registered.
     unawaited(HapticFeedback.selectionClick());
+    _refreshBoardClock();
     widget.navigationShell.goBranch(branch);
     if (MediaQuery.disableAnimationsOf(context)) {
       _fade.value = 1;
