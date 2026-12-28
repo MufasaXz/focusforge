@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:focusforge/core/utils/format.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:focusforge/app/theme/app_theme.dart';
@@ -763,6 +764,83 @@ void main() {
     expect(entry.level, 7);
     expect(entry.isMe, isTrue);
   });
+
+  // A large display size makes the phone narrow, not the text large.
+  for (final (width, scale, beside, pictured) in [
+    (412.0, 1.0, true, true),
+    (349.0, .9, true, true),
+    (320.0, .86, true, true),
+    (349.0, 1.25, false, true),
+    (349.0, 1.6, false, false),
+  ]) {
+    testWidgets('a row at ${width}dp and ${scale}x keeps what fits', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final store = await LocalStore.open();
+      final container = ProviderContainer(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          leaderboardServiceProvider.overrideWithValue(_Board()),
+          leaderboardProvider.overrideWithValue(const [
+            LeaderboardEntry(uid: 'a', name: 'Ann', hours: 40, level: 9),
+            LeaderboardEntry(uid: 'b', name: 'Ben', hours: 30, level: 9),
+            LeaderboardEntry(uid: 'c', name: 'Cy', hours: 20, level: 9),
+            LeaderboardEntry(uid: 'd', name: 'Dee', hours: 10.5, level: 9),
+          ]),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(userProvider.notifier)
+          .hydrate(
+            const UserProfile(
+              uid: 'me',
+              displayName: 'Alex',
+              isAnonymous: false,
+            ),
+          );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: const LeaderboardScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = find.ancestor(
+        of: find.text('Dee'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(of: row, matching: find.byType(CircleAvatar)),
+        pictured ? findsOneWidget : findsNothing,
+      );
+      final hours = find.descendant(
+        of: row,
+        matching: find.text(formatHours(10.5)),
+      );
+      expect(hours, findsOneWidget);
+      expect(tester.widget<ListTile>(row).trailing != null, beside);
+      expect(
+        tester.getTopLeft(hours).dx > tester.getTopRight(find.text('Dee')).dx,
+        beside,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final dark in [false, true]) {
     testWidgets('weekly summary and standings fit 320dp at 2x, dark=$dark', (

@@ -312,9 +312,14 @@ class _BoardRowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final compact =
-        MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(14) > 19;
+    // A phone set to a large display size is narrow, but its text is not
+    // large: the same row fits once its spacing is tighter. Larger text moves
+    // the hours below the name, and the largest leaves the picture out too.
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final text = MediaQuery.textScalerOf(context).scale(14);
+    final compact = text > (narrow ? 16 : 19);
+    final pictured = text <= 19;
+    final tight = narrow && !compact;
     final muted = cs.onSurfaceVariant;
     final level = entry.level == null
         ? context.tr("Level unavailable")
@@ -329,10 +334,11 @@ class _BoardRowTile extends StatelessWidget {
             ? BorderSide(color: cs.primary, width: 1.5)
             : BorderSide.none,
       ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: Gap.md,
-        vertical: Gap.sm,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: tight ? Gap.sm : Gap.md,
+        vertical: tight ? Gap.xs : Gap.sm,
       ),
+      horizontalTitleGap: tight ? Gap.md : null,
       tileColor: entry.isMe ? cs.surfaceContainerLow : null,
       leading: Row(
         mainAxisSize: MainAxisSize.min,
@@ -341,7 +347,11 @@ class _BoardRowTile extends StatelessWidget {
             label: context.tr("Rank {0}", [rank]),
             excludeSemantics: true,
             child: SizedBox(
-              width: compact ? 30 : 34,
+              width: compact
+                  ? 30
+                  : tight
+                  ? 26
+                  : 34,
               height: 48,
               child: Center(
                 child: medal == null
@@ -373,12 +383,12 @@ class _BoardRowTile extends StatelessWidget {
               ),
             ),
           ),
-          if (!compact) ...[
+          if (pictured) ...[
             const SizedBox(width: Gap.sm),
             ExcludeSemantics(
               child: _BoardAvatar(
                 entry: entry,
-                radius: 19,
+                radius: narrow ? 18 : 19,
                 style: theme.textTheme.labelMedium,
               ),
             ),
@@ -431,7 +441,7 @@ class _BoardRowTile extends StatelessWidget {
               level,
               style: theme.textTheme.labelMedium?.copyWith(color: muted),
             ),
-            // Narrow rows have no trailing column, so the hours get a line.
+            // Large text leaves no trailing column, so the hours get a line.
             if (compact)
               Text(
                 formatHours(entry.hours),
