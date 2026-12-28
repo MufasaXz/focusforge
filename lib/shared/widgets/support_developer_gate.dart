@@ -11,7 +11,7 @@ import '../../core/localization/app_strings.dart';
 import '../../core/providers/app_update_providers.dart';
 import '../../core/providers/support_prompt_providers.dart';
 import '../../core/services/support_prompt_service.dart';
-import '../../features/settings/settings_support.dart';
+import 'prompt_dialog.dart';
 
 /// Shows a voluntary "Support the developer" dialog when the app opens and the
 /// escalating reminder cooldown has elapsed.
@@ -147,359 +147,255 @@ class _SupportDeveloperDialog extends StatefulWidget {
 }
 
 class _SupportDeveloperDialogState extends State<_SupportDeveloperDialog> {
-  String? _copiedKey;
+  String? _copied;
   bool _interacted = false;
+  Timer? _copiedTimer;
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
+  }
 
   void _markInteracted() {
     _interacted = true;
     unawaited(widget.service?.markInteracted());
   }
 
-  Future<void> _copyValue(String key, String value, String message) async {
+  /// Copies [value] and says so on the [method]'s own row: a snack bar would
+  /// open underneath the dialog.
+  Future<void> _copy(String method, String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     _markInteracted();
     if (!mounted) return;
-    setState(() => _copiedKey = key);
-    showAppSnack(context, message);
-    Future<void>.delayed(const Duration(seconds: 2), () {
-      if (mounted && _copiedKey == key) {
-        setState(() => _copiedKey = null);
-      }
+    setState(() => _copied = method);
+    _copiedTimer?.cancel();
+    _copiedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = null);
     });
   }
 
-  Future<void> _openOrCopy(
-    String key,
+  /// Opens [uri], or copies [value] when nothing on the phone can. With
+  /// [copyFirst] the value is copied either way, for a page that cannot carry
+  /// it.
+  Future<void> _open(
+    String method,
     Uri uri,
-    String fallbackCopy,
-    String fallbackMessage,
-  ) async {
+    String value, {
+    bool copyFirst = false,
+  }) async {
     _markInteracted();
+    if (copyFirst) await _copy(method, value);
     var opened = false;
     try {
       opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
-      opened = false;
+      // Copied below instead.
     }
-    if (!opened) {
-      await _copyValue(key, fallbackCopy, fallbackMessage);
-    }
-  }
-
-  Future<void> _openBinance() async {
-    await Clipboard.setData(
-      const ClipboardData(text: SupportPromptService.binanceId),
-    );
-    _markInteracted();
-    if (mounted) {
-      setState(() => _copiedKey = 'binance');
-      showAppSnack(
-        context,
-        context.tr('Binance Pay ID copied — paste it in Binance Pay.'),
-      );
-      Future<void>.delayed(const Duration(seconds: 2), () {
-        if (mounted && _copiedKey == 'binance') {
-          setState(() => _copiedKey = null);
-        }
-      });
-    }
-    try {
-      await launchUrl(
-        SupportPromptService.binanceUri,
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      // Pay ID is already copied to the clipboard as fallback.
-    }
+    if (!opened && !copyFirst) await _copy(method, value);
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    void close() => Navigator.of(context).pop(_interacted);
 
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(Gap.md, Gap.sm, Gap.md, Gap.sm),
-          child: Stack(
+    _PaymentRow row(
+      String method,
+      Widget logo,
+      String detail,
+      String value, {
+      Uri? uri,
+      bool copyFirst = false,
+    }) => _PaymentRow(
+      logo: logo,
+      title: method,
+      detail: detail,
+      copied: _copied == method,
+      onCopy: () => unawaited(_copy(method, value)),
+      onOpen: uri == null
+          ? null
+          : () => unawaited(_open(method, uri, value, copyFirst: copyFirst)),
+    );
+
+    return PromptDialog(
+      title: context.tr('Support the developer'),
+      message: context.tr(
+        'FocusForge is free, with no ads. If it helps you study, you can help keep it going.',
+      ),
+      onClose: close,
+      greet: (pip) => pip.wave(),
+      children: [
+        Material(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(Radii.card),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
             children: [
-              Positioned(
-                top: 0,
-                right: 0,
-                child: IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: context.tr('Close'),
-                  onPressed: () => Navigator.of(context).pop(_interacted),
-                  icon: const Icon(Icons.close_rounded),
-                ),
+              row(
+                'UPI',
+                const _UpiLogo(),
+                SupportPromptService.upiId,
+                SupportPromptService.upiId,
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: Gap.xs),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          Icons.favorite_rounded,
-                          size: 22,
-                          color: cs.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: Gap.sm),
-                    Text(
-                      context.tr('Support the developer'),
-                      textAlign: TextAlign.center,
-                      style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      context.tr(
-                        'FocusForge is free, ad-free, and built independently. If it helps you stay focused, please consider supporting its continued development.',
-                      ),
-                      textAlign: TextAlign.center,
-                      style: tt.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: Gap.md),
-                    _PaymentOptionTile(
-                      logo: const _UpiLogo(),
-                      title: 'UPI',
-                      subtitle: SupportPromptService.upiId,
-                      primaryLabel: _copiedKey == 'upi' ? 'Copied' : 'Copy ID',
-                      primaryIcon: _copiedKey == 'upi'
-                          ? Icons.check_rounded
-                          : Icons.copy_rounded,
-                      accent: const Color(0xFF2E7D32),
-                      onPrimary: () => unawaited(
-                        _copyValue(
-                          'upi',
-                          SupportPromptService.upiId,
-                          context.tr('UPI ID copied to the clipboard.'),
-                        ),
-                      ),
-                      copied: _copiedKey == 'upi',
-                    ),
-                    const SizedBox(height: 6),
-                    _PaymentOptionTile(
-                      logo: const _PayPalLogo(),
-                      title: 'PayPal',
-                      subtitle: 'paypal.me/MufasaZx',
-                      primaryLabel: 'Open',
-                      primaryIcon: Icons.open_in_new_rounded,
-                      accent: const Color(0xFF0070BA),
-                      onPrimary: () => unawaited(
-                        _openOrCopy(
-                          'paypal',
-                          SupportPromptService.paypalUri,
-                          SupportPromptService.paypalUrl,
-                          context.tr('PayPal link copied to the clipboard.'),
-                        ),
-                      ),
-                      onCopy: () => unawaited(
-                        _copyValue(
-                          'paypal',
-                          SupportPromptService.paypalUrl,
-                          context.tr('PayPal link copied to the clipboard.'),
-                        ),
-                      ),
-                      copied: _copiedKey == 'paypal',
-                    ),
-                    const SizedBox(height: 6),
-                    _PaymentOptionTile(
-                      logo: const _KofiLogo(),
-                      title: 'Ko-fi',
-                      subtitle: 'ko-fi.com/sudeepxz',
-                      primaryLabel: 'Open',
-                      primaryIcon: Icons.open_in_new_rounded,
-                      accent: const Color(0xFFFF5E5B),
-                      onPrimary: () => unawaited(
-                        _openOrCopy(
-                          'kofi',
-                          SupportPromptService.kofiUri,
-                          SupportPromptService.kofiUrl,
-                          context.tr('Ko-fi link copied to the clipboard.'),
-                        ),
-                      ),
-                      onCopy: () => unawaited(
-                        _copyValue(
-                          'kofi',
-                          SupportPromptService.kofiUrl,
-                          context.tr('Ko-fi link copied to the clipboard.'),
-                        ),
-                      ),
-                      copied: _copiedKey == 'kofi',
-                    ),
-                    const SizedBox(height: 6),
-                    _PaymentOptionTile(
-                      logo: const _BinanceLogo(),
-                      title: 'Binance Pay',
-                      subtitle: 'ID: ${SupportPromptService.binanceId}',
-                      primaryLabel: _copiedKey == 'binance' ? 'Copied' : 'Open',
-                      primaryIcon: _copiedKey == 'binance'
-                          ? Icons.check_rounded
-                          : Icons.open_in_new_rounded,
-                      accent: const Color(0xFFD99E00),
-                      onPrimary: () => unawaited(_openBinance()),
-                      onCopy: () => unawaited(
-                        _copyValue(
-                          'binance',
-                          SupportPromptService.binanceId,
-                          context.tr('Binance Pay ID copied to the clipboard.'),
-                        ),
-                      ),
-                      copied: _copiedKey == 'binance',
-                    ),
-                    const SizedBox(height: Gap.sm),
-                    Text(
-                      context.tr('Voluntary support — every feature stays free.'),
-                      textAlign: TextAlign.center,
-                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 2),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(_interacted),
-                      child: Text(
-                        context.tr(
-                          widget.showLaterButton ? 'Maybe later' : 'Close',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              const _RowDivider(),
+              row(
+                'PayPal',
+                const _PayPalLogo(),
+                'paypal.me/MufasaZx',
+                SupportPromptService.paypalUrl,
+                uri: SupportPromptService.paypalUri,
+              ),
+              const _RowDivider(),
+              row(
+                'Ko-fi',
+                const _KofiLogo(),
+                'ko-fi.com/sudeepxz',
+                SupportPromptService.kofiUrl,
+                uri: SupportPromptService.kofiUri,
+              ),
+              const _RowDivider(),
+              // Binance has no link for a Pay ID, so the ID is copied for
+              // pasting once the app is open.
+              row(
+                'Binance Pay',
+                const _BinanceLogo(),
+                'ID: ${SupportPromptService.binanceId}',
+                SupportPromptService.binanceId,
+                uri: SupportPromptService.binanceUri,
+                copyFirst: true,
               ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: Gap.md),
+        Text(
+          context.tr('Every feature stays free, with or without support.'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: Gap.xs),
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+          onPressed: close,
+          child: Text(
+            context.tr(widget.showLaterButton ? 'Maybe later' : 'Close'),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _PaymentOptionTile extends StatelessWidget {
-  const _PaymentOptionTile({
+class _RowDivider extends StatelessWidget {
+  const _RowDivider();
+
+  @override
+  Widget build(BuildContext context) => Divider(
+    height: 1,
+    indent: Gap.lg + 38 + Gap.md,
+    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .5),
+  );
+}
+
+/// One way to pay. The whole row acts: it opens the page when there is one,
+/// and copies the ID when there is not. A page can also be copied, from the
+/// button at the end.
+class _PaymentRow extends StatelessWidget {
+  const _PaymentRow({
     required this.logo,
     required this.title,
-    required this.subtitle,
-    required this.primaryLabel,
-    required this.primaryIcon,
-    required this.accent,
-    required this.onPrimary,
-    this.onCopy,
-    this.copied = false,
+    required this.detail,
+    required this.copied,
+    required this.onCopy,
+    this.onOpen,
   });
 
   final Widget logo;
   final String title;
-  final String subtitle;
-  final String primaryLabel;
-  final IconData primaryIcon;
-  final Color accent;
-  final VoidCallback onPrimary;
-  final VoidCallback? onCopy;
+  final String detail;
   final bool copied;
+  final VoidCallback onCopy;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-
-    return Material(
-      color: cs.surfaceContainerHigh.withValues(alpha: dark ? 0.85 : 0.7),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: (copied ? accent : cs.outlineVariant).withValues(
-            alpha: copied ? 0.8 : 0.55,
-          ),
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return InkWell(
+      onTap: onOpen ?? onCopy,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          Gap.lg,
+          Gap.sm,
+          Gap.xs,
+          Gap.sm,
         ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPrimary,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Row(
-            children: [
-              logo,
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: tt.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+        child: Row(
+          children: [
+            ExcludeSemantics(child: logo),
+            const SizedBox(width: Gap.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  Semantics(
+                    liveRegion: copied,
+                    child: AnimatedSwitcher(
+                      duration: reduce ? Duration.zero : Motion.base,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: AlignmentDirectional.centerStart,
+                        children: [...previous, ?current],
+                      ),
+                      // A payment ID is never cut short: it shrinks to fit.
+                      child: FittedBox(
+                        key: ValueKey(copied),
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          copied ? context.tr('{0} copied', [title]) : detail,
+                          maxLines: 1,
+                          style: tt.bodySmall?.copyWith(
+                            color: copied ? cs.primary : cs.onSurfaceVariant,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: context.tr('Copy {0}', [title]),
+              onPressed: onCopy,
+              icon: AnimatedSwitcher(
+                duration: reduce ? Duration.zero : Motion.quick,
+                child: Icon(
+                  copied ? Icons.check_rounded : Icons.copy_rounded,
+                  key: ValueKey(copied),
+                  size: 20,
+                  color: copied ? cs.primary : cs.onSurfaceVariant,
                 ),
               ),
-              if (onCopy != null)
-                IconButton(
-                  tooltip: context.tr('Copy'),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onCopy,
-                  icon: Icon(
-                    copied ? Icons.check_rounded : Icons.copy_rounded,
-                    size: 18,
-                    color: copied ? accent : cs.onSurfaceVariant,
-                  ),
-                ),
-              const SizedBox(width: 2),
-              FilledButton.tonalIcon(
-                onPressed: onPrimary,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  minimumSize: const Size(0, 34),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: accent.withValues(alpha: dark ? 0.22 : 0.14),
-                  foregroundColor: dark
-                      ? Color.lerp(accent, Colors.white, 0.35)
-                      : Color.lerp(accent, Colors.black, 0.15),
-                ),
-                icon: Icon(primaryIcon, size: 15),
-                label: Text(
-                  primaryLabel,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+            ),
+            if (onOpen != null)
+              ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: Gap.md),
+                  child: Icon(
+                    Icons.open_in_new_rounded,
+                    size: 20,
+                    color: cs.primary,
                   ),
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );

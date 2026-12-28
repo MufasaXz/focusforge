@@ -9,9 +9,10 @@ import '../../core/localization/app_strings.dart';
 import '../../core/providers/app_update_providers.dart';
 import '../../core/providers/rate_prompt_providers.dart';
 import '../../core/services/rate_prompt_service.dart';
+import 'prompt_dialog.dart';
 
-/// Prompts the user to rate FocusForge on Google Play once after 1-2 hours,
-/// then backs off by 2 days per dismissal up to 3 dismissals total.
+/// Asks for a Google Play review once FocusForge has been installed for 90
+/// minutes, then waits 2 days after each dismissal and stops after three.
 class RateAppGate extends ConsumerStatefulWidget {
   const RateAppGate({super.key, required this.child});
 
@@ -127,91 +128,107 @@ class _RateAppDialog extends StatefulWidget {
 
 class _RateAppDialogState extends State<_RateAppDialog> {
   bool _opening = false;
+  bool _failed = false;
 
   Future<void> _rateNow() async {
     if (_opening) return;
-    setState(() => _opening = true);
+    setState(() {
+      _opening = true;
+      _failed = false;
+    });
+    var opened = false;
     try {
-      await widget.service.markRatedAndOpenStore();
+      opened = await widget.service.markRatedAndOpenStore();
     } catch (_) {
-      // Already marked as rated; close gracefully even if Store fails to launch.
+      // Handled below like any other phone without a Play Store.
     }
-    if (mounted) Navigator.of(context).pop(true);
+    if (!mounted) return;
+    if (opened) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _opening = false;
+      _failed = true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  IconButton(
-                    tooltip: context.tr('Close'),
-                    onPressed: _opening
-                        ? null
-                        : () => Navigator.of(context).pop(false),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < 5; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Icon(
-                        Icons.star_rounded,
-                        size: 28,
-                        color: cs.primary,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: Gap.md),
-              Text(
-                context.tr('Enjoying FocusForge?'),
+    return PromptDialog(
+      title: context.tr('Enjoying FocusForge?'),
+      message: context.tr(
+        'A quick review on Google Play helps other students find it.',
+      ),
+      onClose: _opening ? null : () => Navigator.of(context).pop(false),
+      greet: (pip) => pip.cheer(),
+      banner: const _RisingStars(),
+      children: [
+        FilledButton.icon(
+          onPressed: _opening ? null : _rateNow,
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+          icon: _opening
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.star_rounded, size: 20),
+          label: Text(context.tr('Rate on Play Store')),
+        ),
+        if (_failed)
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.sm),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.tr('Google Play is unavailable.'),
                 textAlign: TextAlign.center,
-                style: tt.titleLarge,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: cs.error),
               ),
-              const SizedBox(height: Gap.sm),
-              Text(
-                context.tr(
-                  'If FocusForge helps you stay focused, leave a quick review on Google Play.',
-                ),
-                textAlign: TextAlign.center,
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: Gap.lg),
-              FilledButton.icon(
-                onPressed: _opening ? null : _rateNow,
-                icon: _opening
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.rate_review_outlined, size: 18),
-                label: Text(context.tr('Rate on Play Store')),
-              ),
-              const SizedBox(height: Gap.xs),
-              TextButton(
-                onPressed: _opening
-                    ? null
-                    : () => Navigator.of(context).pop(false),
-                child: Text(context.tr('Not now')),
-              ),
-            ],
+            ),
           ),
+        const SizedBox(height: Gap.xs),
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+          onPressed: _opening ? null : () => Navigator.of(context).pop(false),
+          child: Text(context.tr('Not now')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Five stars that land one after another, the middle one highest.
+class _RisingStars extends StatelessWidget {
+  const _RisingStars();
+
+  static const _sizes = [26.0, 32.0, 40.0, 32.0, 26.0];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 900),
+        builder: (context, t, _) => Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final (i, size) in _sizes.indexed)
+              Transform.scale(
+                scale: Interval(
+                  i * .12,
+                  i * .12 + .5,
+                  curve: Curves.easeOutBack,
+                ).transform(t),
+                child: Icon(Icons.star_rounded, size: size, color: cs.primary),
+              ),
+          ],
         ),
       ),
     );

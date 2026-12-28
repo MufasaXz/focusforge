@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,6 +90,8 @@ void main() {
     expect(find.text('sudeepyadav7272@okicici'), findsOneWidget);
     expect(find.text('ID: 1288746648'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Maybe later'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Maybe later'));
     await tester.pumpAndSettle();
     expect(find.text('Support the developer'), findsNothing);
@@ -107,6 +110,8 @@ void main() {
     expect(find.text('Support the developer'), findsOneWidget);
 
     // Second dismissal backs off for 6 days.
+    await tester.ensureVisible(find.text('Maybe later'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Maybe later'));
     await tester.pumpAndSettle();
     expect(store.getMap(StoreKeys.supportPrompt)?['dismissCount'], 2);
@@ -121,4 +126,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Support the developer'), findsOneWidget);
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('copying an ID says so on its own row at ${scale}x on 320dp', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showSupportDeveloperDialog(context),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.byTooltip('Copy UPI'));
+      expect(
+        tester
+            .getSize(
+              find.ancestor(
+                of: find.byTooltip('Copy UPI'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+      await tester.tap(find.byTooltip('Copy UPI'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(copied, [SupportPromptService.upiId]);
+      expect(find.text('UPI copied'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text(SupportPromptService.upiId), findsOneWidget);
+    });
+  }
 }
