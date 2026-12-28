@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:focusforge/core/utils/format.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:focusforge/app/theme/app_theme.dart';
@@ -843,17 +844,8 @@ void main() {
       expect(find.text('#2'), findsOneWidget);
       expect(find.text('Level unavailable'), findsOneWidget);
       expect(
-        tester
-            .widget<ListTile>(
-              find.ancestor(
-                of: find.text('Alex'),
-                matching: find.byType(ListTile),
-              ),
-            )
-            .tileColor,
-        (dark ? AppTheme.dark(amoled: true) : AppTheme.light())
-            .colorScheme
-            .surfaceContainerLow,
+        find.text('${formatMinutes(240)} behind Alexandria Morgan Rivera'),
+        findsOneWidget,
       );
       final selfTile = tester.widget<ListTile>(
         find.ancestor(of: find.text('Alex'), matching: find.byType(ListTile)),

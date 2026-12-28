@@ -24,10 +24,9 @@ import 'account_gate.dart';
 /// board who chose to be on it.
 ///
 /// Two halves that answer different questions. The card at the top is the
-/// comparison the app can always make, from the user's own session log. Below
-/// it is the weekly board, which is a real read of real rows: an empty board
-/// is shown as an empty board, because a fabricated rival is the one kind of
-/// demo data a user cannot tell from the real thing.
+/// comparison the app can always make, from the user's own session log, with
+/// their place and what it takes to move up. Below it are the week's
+/// standings: the first three on a stage, everyone else in one compact list.
 class LeaderboardScreen extends ConsumerStatefulWidget {
   const LeaderboardScreen({super.key});
 
@@ -109,7 +108,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             GateItem(
               Icons.leaderboard_rounded,
               context.tr("This week's standings"),
-              context.tr("Everyone who opted in, best first"),
+              context.tr("Weekly focus time, best first"),
             ),
             GateItem(
               Icons.public_rounded,
@@ -174,101 +173,85 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen>
             lastWeek: lastWeek,
             sessions: sessions,
             standing: myIndex < 0 ? null : myIndex + 1,
+            ahead: myIndex > 0 ? board[myIndex - 1] : null,
+            mine: myIndex < 0 ? null : board[myIndex],
           ),
           const SizedBox(height: Gap.xl),
-          Wrap(
-            spacing: Gap.md,
-            runSpacing: Gap.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Text(
-                context.tr("Weekly standings"),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+          Semantics(
+            header: true,
+            child: Text(
+              context.tr("Weekly standings"),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            [
               if (board.isNotEmpty)
-                Text(
-                  context.tr("{0} focusing", [board.length]),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
+                context.tr("{0} on the board", [board.length]),
+              context.tr("Resets on Monday"),
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: Gap.md),
           if (!available)
             const _NoBackendCard()
           else ...[
-            ContentCard(
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(Gap.sm),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (boardState.hasError)
-                      Padding(
-                        padding: const EdgeInsets.all(Gap.lg),
-                        child: Column(
-                          children: [
-                            Text(
-                              context.tr(
-                                "Could not load this week’s standings.",
+            // A podium needs a field to stand over; a board of one or two
+            // reads better as rows than as a stage of empty seats.
+            if (!boardState.hasError && board.length >= 3) ...[
+              _Podium(entries: board.take(3).toList()),
+              if (board.length > 3) const SizedBox(height: Gap.md),
+            ],
+            if (boardState.hasError || board.length != 3)
+              ContentCard(
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(Gap.sm),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (boardState.hasError)
+                        Padding(
+                          padding: const EdgeInsets.all(Gap.lg),
+                          child: Column(
+                            children: [
+                              Text(
+                                context.tr(
+                                  "Could not load this week’s standings.",
+                                ),
+                                textAlign: TextAlign.center,
                               ),
-                            ),
-                            TextButton.icon(
-                              onPressed: () =>
-                                  ref.invalidate(weekBoardProvider),
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: Text(context.tr("Try again")),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (loading && board.isEmpty)
-                      const _BoardLoading()
-                    else if (board.isEmpty)
-                      _EmptyBoard(optedIn: optedIn)
-                    else ...[
-                      // A podium needs a field to stand over; a board of one
-                      // or two reads better as rows than as a stage of empty
-                      // seats.
-                      if (board.length >= 3) ...[
-                        _Podium(entries: board.take(3).toList()),
-                        const SizedBox(height: Gap.sm),
-                        for (var i = 3; i < board.length; i++) ...[
-                          if (i > 3)
-                            const Divider(
-                              height: 1,
-                              indent: Gap.lg,
-                              endIndent: Gap.lg,
-                            ),
-                          _BoardRowTile(
-                            rank: i + 1,
-                            entry: board[i],
-                            leader: board.first.hours,
+                              TextButton.icon(
+                                onPressed: () =>
+                                    ref.invalidate(weekBoardProvider),
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: Text(context.tr("Try again")),
+                              ),
+                            ],
                           ),
-                        ],
-                      ] else
-                        for (var i = 0; i < board.length; i++) ...[
-                          if (i > 0)
-                            const Divider(
-                              height: 1,
-                              indent: Gap.lg,
-                              endIndent: Gap.lg,
+                        )
+                      else if (loading && board.isEmpty)
+                        const _BoardLoading()
+                      else if (board.isEmpty)
+                        _EmptyBoard(optedIn: optedIn)
+                      else
+                        for (final (i, entry) in board.indexed)
+                          if (i >= 3 || board.length < 3)
+                            _BoardRowTile(
+                              // A row keeps its own bar as places change.
+                              key: ValueKey('board-${entry.uid}-${entry.name}'),
+                              rank: i + 1,
+                              entry: entry,
+                              leader: board.first.hours,
                             ),
-                          _BoardRowTile(
-                            rank: i + 1,
-                            entry: board[i],
-                            leader: board.first.hours,
-                          ),
-                        ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
             if (!optedIn) const SizedBox(height: Gap.md),
             if (!optedIn)
               _BoardSwitch(
@@ -293,10 +276,14 @@ Color _medal(int rank, ColorScheme cs) => harmonize(switch (rank) {
   _ => const Color(0xFFB87333),
 }, cs.primary);
 
-/// One row of the board. The user's own row is the one that has to be findable
-/// at a glance, so it is the only one with an outline, in the theme's primary.
+/// One row of the board, with a bar for its share of the leader's week: how
+/// far behind is a length, read faster than the difference of two numbers.
+///
+/// The user's own row is the one that has to be findable at a glance, so it
+/// is the only one with an outline, in the theme's primary.
 class _BoardRowTile extends StatelessWidget {
   const _BoardRowTile({
+    super.key,
     required this.rank,
     required this.entry,
     required this.leader,
@@ -310,8 +297,8 @@ class _BoardRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final compact =
         MediaQuery.sizeOf(context).width < 360 ||
         MediaQuery.textScalerOf(context).scale(14) > 19;
@@ -319,21 +306,25 @@ class _BoardRowTile extends StatelessWidget {
     final level = entry.level == null
         ? context.tr("Level unavailable")
         : context.tr("Level {0}", [entry.level]);
-    final medal = rank <= 3 ? _medal(rank, cs) : null;
     final share = leader <= 0 ? 0.0 : (entry.hours / leader).clamp(0.0, 1.0);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Radii.item),
+      side: entry.isMe
+          ? BorderSide(color: cs.primary, width: 1.5)
+          : BorderSide.none,
+    );
 
     return ListTile(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.item),
-        side: entry.isMe
-            ? BorderSide(color: cs.primary, width: 1.5)
-            : BorderSide.none,
-      ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: Gap.md,
-        vertical: Gap.sm,
-      ),
-      tileColor: entry.isMe ? cs.surfaceContainerLow : null,
+      shape: shape,
+      tileColor: entry.isMe
+          ? Color.alphaBlend(
+              cs.primary.withValues(alpha: .1),
+              cs.surfaceContainerLow,
+            )
+          : null,
+      minVerticalPadding: Gap.sm,
+      horizontalTitleGap: Gap.md,
+      contentPadding: const EdgeInsets.symmetric(horizontal: Gap.md),
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -341,35 +332,17 @@ class _BoardRowTile extends StatelessWidget {
             label: context.tr("Rank {0}", [rank]),
             excludeSemantics: true,
             child: SizedBox(
-              width: compact ? 30 : 34,
-              height: 48,
-              child: Center(
-                child: medal == null
-                    ? Text(
-                        '$rank',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: muted,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      )
-                    : Container(
-                        width: 28,
-                        height: 28,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: medal.withValues(alpha: .18),
-                          border: Border.all(color: medal, width: 1.5),
-                        ),
-                        child: Text(
-                          '$rank',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: cs.onSurface,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
+              width: compact ? 30 : 26,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$rank',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: entry.isMe ? cs.primary : muted,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
             ),
           ),
@@ -399,69 +372,37 @@ class _BoardRowTile extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (entry.isMe)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: cs.primary,
-                borderRadius: BorderRadius.circular(Radii.pill),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Gap.sm,
-                  vertical: 2,
-                ),
-                child: Text(
-                  context.tr("You"),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: cs.onPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
+          if (entry.isMe) const _YouPill(),
         ],
       ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: Gap.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              level,
-              style: theme.textTheme.labelMedium?.copyWith(color: muted),
-            ),
-            // Narrow rows have no trailing column, so the hours get a line.
-            if (compact)
-              Text(
-                formatHours(entry.hours),
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
-            const SizedBox(height: Gap.sm),
-            // The week against the leader's, as a thin bar: how far behind
-            // is a length, read faster than a difference of two numbers.
-            ExcludeSemantics(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.pill),
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: share),
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : Motion.deliberate,
-                  curve: Motion.emphasized,
-                  builder: (context, value, _) => LinearProgressIndicator(
-                    value: value,
-                    minHeight: 4,
-                    color: entry.isMe
-                        ? cs.primary
-                        : (medal ?? cs.onSurfaceVariant.withValues(alpha: .5)),
-                    backgroundColor: cs.surfaceContainerHighest,
-                  ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: compact ? 180 : 120),
+                child: Text(
+                  level,
+                  maxLines: compact ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(color: muted),
                 ),
               ),
+              if (!compact) ...[
+                const SizedBox(width: Gap.md),
+                Expanded(child: _ShareBar(share, entry.isMe)),
+              ],
+            ],
+          ),
+          // Narrow rows have no trailing column, so the hours get a line.
+          if (compact)
+            Text(
+              formatHours(entry.hours),
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
             ),
-          ],
-        ),
+        ],
       ),
       trailing: compact
           ? null
@@ -477,46 +418,108 @@ class _BoardRowTile extends StatelessWidget {
   }
 }
 
-/// The top three on a stage: three risers, first place raised and centred,
-/// second and third a step down on either side, each with its rank on the
-/// riser and its person standing on top. A leaderboard with three identical
-/// rows at the top reads as a list that happens to be sorted; a podium reads
-/// as a finish.
-class _Podium extends StatelessWidget {
-  const _Podium({required this.entries});
+/// A thin bar for a row's share of the leader's week.
+class _ShareBar extends StatelessWidget {
+  const _ShareBar(this.share, this.mine);
 
-  /// The leaders, already ordered — index 0 is first place.
-  final List<LeaderboardEntry> entries;
-
-  /// Riser heights by place: first, second, third.
-  static const _heights = [92.0, 68.0, 52.0];
+  final double share;
+  final bool mine;
 
   @override
   Widget build(BuildContext context) {
-    // Order the columns 2nd, 1st, 3rd so the winner sits in the middle.
-    const order = [1, 0, 2];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.lg, Gap.xs, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final i in order)
-            Expanded(
-              child: i < entries.length
-                  ? _PodiumSeat(
-                      rank: i + 1,
-                      entry: entries[i],
-                      riser: _heights[i],
-                    )
-                  : const SizedBox.shrink(),
-            ),
-        ],
+    final cs = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: share),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : Motion.deliberate,
+        curve: Motion.emphasized,
+        builder: (context, value, _) => LinearProgressIndicator(
+          value: value,
+          minHeight: 5,
+          borderRadius: BorderRadius.circular(Radii.pill),
+          color: mine ? cs.primary : cs.onSurfaceVariant.withValues(alpha: .5),
+          backgroundColor: cs.surfaceContainerHighest,
+        ),
       ),
     );
   }
 }
 
-/// One podium seat: the person on top, the riser with its rank beneath.
+/// Marks the viewer's own place.
+class _YouPill extends StatelessWidget {
+  const _YouPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.primary,
+        borderRadius: BorderRadius.circular(Radii.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
+        child: Text(
+          context.tr("You"),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: cs.onPrimary, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+}
+
+/// The top three on a stage: first place raised and centred, second and third
+/// a step down on either side, each standing on a riser that carries their
+/// time. Three identical rows would read as a list that happens to be sorted;
+/// a podium reads as a finish.
+class _Podium extends StatelessWidget {
+  const _Podium({required this.entries});
+
+  /// The leaders, already ordered: index 0 is first place.
+  final List<LeaderboardEntry> entries;
+
+  /// Riser heights by place: first, second, third.
+  static const _heights = [96.0, 72.0, 56.0];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    // Order the columns 2nd, 1st, 3rd so the winner sits in the middle.
+    const order = [1, 0, 2];
+    return ContentCard(
+      clipBehavior: Clip.antiAlias,
+      color: Color.alphaBlend(
+        cs.primary.withValues(alpha: .06),
+        cs.surfaceContainerLow,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.hero),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.md, Gap.lg, Gap.md, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final i in order)
+              Expanded(
+                child: _PodiumSeat(
+                  rank: i + 1,
+                  entry: entries[i],
+                  riser: _heights[i],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One podium seat: the person on top, wearing their place, and the riser
+/// with their time beneath.
 class _PodiumSeat extends StatelessWidget {
   const _PodiumSeat({
     required this.rank,
@@ -534,49 +537,77 @@ class _PodiumSeat extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     final medal = _medal(rank, cs);
     final winner = rank == 1;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final hours = formatHours(entry.hours);
 
     // The risers grow from the floor, third first and the winner last, so
     // the stage builds up to first place.
-    final grow = reduce
+    final grow = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : Duration(
-            milliseconds:
-                560 +
-                (rank == 1
-                    ? 260
-                    : rank == 2
-                    ? 130
-                    : 0),
-          );
+        : Duration(milliseconds: 560 + (3 - rank) * 130);
 
     return Semantics(
-      label: context.tr("Rank {0}", [rank]),
+      container: true,
+      label: [
+        context.tr("Rank {0}", [rank]),
+        entry.name,
+        if (entry.isMe) context.tr("You"),
+        hours,
+      ].join(', '),
+      excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (winner)
-            Icon(Icons.emoji_events_rounded, size: 22, color: medal)
-          else
-            const SizedBox(height: 22),
+          if (winner) Icon(Icons.emoji_events_rounded, size: 26, color: medal),
           const SizedBox(height: Gap.xs),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: medal, width: winner ? 3 : 2),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: _BoardAvatar(
-                entry: entry,
-                radius: winner ? 32 : 25,
-                style: (winner ? tt.titleMedium : tt.titleSmall)?.copyWith(
-                  fontWeight: FontWeight.w700,
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomCenter,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: medal, width: winner ? 3 : 2),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: _BoardAvatar(
+                      entry: entry,
+                      radius: winner ? 36 : 27,
+                      style: (winner ? tt.titleMedium : tt.titleSmall)
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              SizedBox.square(
+                dimension: 24,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: medal,
+                    border: Border.all(color: cs.surfaceContainerLow, width: 2),
+                  ),
+                  child: Center(
+                    child: MediaQuery.withNoTextScaling(
+                      child: Text(
+                        '$rank',
+                        style: tt.labelSmall?.copyWith(
+                          color: medal.computeLuminance() > .3
+                              ? Colors.black87
+                              : Colors.white,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: Gap.sm),
+          const SizedBox(height: Gap.xs),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
             child: Text(
@@ -589,73 +620,43 @@ class _PodiumSeat extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            formatHours(entry.hours),
-            style: tt.labelMedium?.copyWith(
-              color: cs.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
           // The user's own seat says so in a pill of its own, so a long
           // name can never truncate it away.
-          if (entry.isMe) ...[
-            const SizedBox(height: Gap.xs),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: cs.primary,
-                borderRadius: BorderRadius.circular(Radii.pill),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Gap.sm,
-                  vertical: 1,
-                ),
-                child: Text(
-                  context.tr("You"),
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          if (entry.isMe) ...[const SizedBox(height: Gap.xs), const _YouPill()],
           const SizedBox(height: Gap.sm),
           TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
             duration: grow,
             curve: Motion.emphasized,
-            builder: (context, t, _) => Container(
+            builder: (context, t, child) => Container(
               height: riser * t,
-              margin: const EdgeInsets.symmetric(horizontal: Gap.xs),
-              alignment: Alignment.topCenter,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Color.alphaBlend(
-                  medal.withValues(alpha: .16),
+                  medal.withValues(alpha: .22),
                   cs.surfaceContainerHigh,
                 ),
                 borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(Radii.tile),
+                  top: Radius.circular(Radii.item),
                 ),
-                border: Border(top: BorderSide(color: medal, width: 3)),
               ),
-              child: t < .5
-                  ? null
-                  : Opacity(
-                      opacity: ((t - .5) * 2).clamp(0.0, 1.0),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: Gap.sm),
-                        child: Text(
-                          '$rank',
-                          style: tt.headlineSmall?.copyWith(
-                            color: cs.onSurface,
-                            fontWeight: FontWeight.w800,
-                            height: 1,
-                          ),
-                        ),
-                      ),
-                    ),
+              child: Opacity(
+                opacity: ((t - .5) * 2).clamp(0.0, 1.0),
+                child: child,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                hours,
+                style: (winner ? tt.titleLarge : tt.titleMedium)?.copyWith(
+                  color: cs.onSurface,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ),
         ],
@@ -826,13 +827,15 @@ class _NoBackendCard extends StatelessWidget {
   }
 }
 
-/// This week against last week, from one session log.
+/// This week against last week, from one session log, and the user's place.
 class _WeekCard extends StatelessWidget {
   const _WeekCard({
     required this.thisWeek,
     required this.lastWeek,
     required this.sessions,
     this.standing,
+    this.ahead,
+    this.mine,
   });
 
   final double thisWeek;
@@ -840,10 +843,28 @@ class _WeekCard extends StatelessWidget {
   final int sessions;
   final int? standing;
 
+  /// The person one place up, and the user's own row, when there are any.
+  final LeaderboardEntry? ahead;
+  final LeaderboardEntry? mine;
+
+  /// What it takes to move up a place, or null when the user has no row.
+  String? _chase(BuildContext context) {
+    final mine = this.mine;
+    final ahead = this.ahead;
+    if (mine == null) return null;
+    if (ahead == null) return context.tr("You’re in first place");
+    final gap = ((ahead.hours - mine.hours) * 60).round();
+    return context.tr("{0} behind {1}", [
+      formatMinutes(gap < 1 ? 1 : gap),
+      ahead.name,
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final delta = thisWeek - lastWeek;
+    final chase = _chase(context);
     final up = delta >= 0;
     final accent = up ? cs.primary : cs.tertiary;
 
@@ -943,6 +964,29 @@ class _WeekCard extends StatelessWidget {
                   ),
                   backgroundColor: accent.withValues(alpha: 0.14),
                 ),
+              ),
+            ],
+            if (chase != null) ...[
+              const SizedBox(height: Gap.md),
+              Row(
+                children: [
+                  Icon(
+                    standing == 1
+                        ? Icons.emoji_events_rounded
+                        : Icons.keyboard_double_arrow_up_rounded,
+                    size: 18,
+                    color: cs.primary,
+                  ),
+                  const SizedBox(width: Gap.sm),
+                  Expanded(
+                    child: Text(
+                      chase,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: Gap.md),
