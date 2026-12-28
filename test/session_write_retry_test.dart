@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,21 @@ class FailSessionWriteOnce extends InMemorySharedPreferencesStore {
     if (key == 'flutter.ff.${StoreKeys.sessions}' && fail) {
       fail = false;
       throw StateError('disk temporarily unavailable');
+    }
+    return super.setValue(type, key, value);
+  }
+}
+
+/// Holds the first session write open until [release] completes.
+class SlowFirstSessionWrite extends InMemorySharedPreferencesStore {
+  SlowFirstSessionWrite() : super.empty();
+  final release = Completer<void>();
+  bool held = false;
+  @override
+  Future<bool> setValue(String type, String key, Object value) async {
+    if (key == 'flutter.ff.${StoreKeys.sessions}' && !held) {
+      held = true;
+      await release.future;
     }
     return super.setValue(type, key, value);
   }
@@ -251,4 +267,43 @@ void main() {
       expect(c.read(statsProvider).totalSessions, 1);
     },
   );
+
+  test('a block that finishes while its checkpoint is saving keeps its full time', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await LocalStore.open();
+    await store.clearAll();
+    final platform = SlowFirstSessionWrite();
+    SharedPreferencesStorePlatform.instance = platform;
+    final c = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c.dispose);
+    c
+        .read(userProvider.notifier)
+        .hydrate(const UserProfile(uid: 'alice', isAnonymous: false));
+    final timer = c.read(timerProvider.notifier);
+    // Reopened a moment before the end: the 50% mark is credited at once.
+    final end = DateTime.now().add(const Duration(milliseconds: 60));
+    timer.hydrate({
+      'phase': 'focus',
+      'running': true,
+      'targetEnd': end.millisecondsSinceEpoch,
+      'segmentStartedAt': end
+          .subtract(const Duration(minutes: 25))
+          .millisecondsSinceEpoch,
+      'segmentOwnerUid': 'alice',
+      'segmentId': 'raced-block',
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(platform.held, isTrue, reason: 'the checkpoint write is in flight');
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    timer.tick();
+    platform.release.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    final block = c.read(sessionsProvider).single;
+    expect(block.partial, isFalse);
+    expect(block.minutes, 25);
+    expect(c.read(statsProvider).totalFocusHours, closeTo(25 / 60, 0.0001));
+  });
 }

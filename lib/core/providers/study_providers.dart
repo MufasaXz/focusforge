@@ -1213,7 +1213,12 @@ class TimerNotifier extends Notifier<TimerState> {
               );
           if (!_recoveryIsCurrent(generation, uid)) return;
         }
-        _completionJournal.remove(session.id);
+        // The block can reach its next mark, or finish, while these writes
+        // are in flight, under the same id. Only what was just recorded is
+        // done with; a newer entry stays for the next turn of the loop.
+        if (identical(_completionJournal[session.id], session)) {
+          _completionJournal.remove(session.id);
+        }
         _pendingStats.removeWhere(
           (e) => e == statsId || e.startsWith('$statsId|'),
         );
