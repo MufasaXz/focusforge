@@ -115,6 +115,18 @@ String formatShortDate(DateTime date, {ui.Locale? locale}) {
   return DateFormat.yMMMd(_strings(locale).locale.languageCode).format(date);
 }
 
+/// A day without its year, for a range within one: Dec 28.
+String formatDayMonth(DateTime date, {ui.Locale? locale}) {
+  _ensureDateData();
+  return DateFormat.MMMd(_strings(locale).locale.languageCode).format(date);
+}
+
+/// A month with its year: December 2026.
+String formatMonth(DateTime date, {ui.Locale? locale}) {
+  _ensureDateData();
+  return DateFormat.yMMMM(_strings(locale).locale.languageCode).format(date);
+}
+
 /// Greeting that tracks the local clock and the phone language.
 String greetingFor(DateTime date, {ui.Locale? locale}) {
   final strings = _strings(locale);

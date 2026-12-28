@@ -307,7 +307,7 @@ class StudySnapshot {
         todayBy.update(s.subjectId, (v) => v + m, ifAbsent: () => m);
         sessionsToday++;
       }
-      if (within(fourWeeks, tomorrow)) dayparts[_daypart(at.hour)] += m;
+      if (within(fourWeeks, tomorrow)) dayparts[daypartOf(at.hour)] += m;
       if (within(monthStart, tomorrow)) {
         monthBy.update(s.subjectId, (v) => v + m, ifAbsent: () => m);
         monthDays.add(at.day);
@@ -421,7 +421,8 @@ class StudySnapshot {
     );
   }
 
-  static int _daypart(int hour) => switch (hour) {
+  /// The slot of [dayparts] an hour of the day falls in.
+  static int daypartOf(int hour) => switch (hour) {
     >= 5 && < 12 => 0,
     >= 12 && < 17 => 1,
     >= 17 && < 22 => 2,

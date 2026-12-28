@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/study.dart';
 import '../../../core/providers/goal_planner_providers.dart';
 import '../../../core/providers/study_providers.dart';
 import '../../../core/utils/format.dart';
@@ -72,54 +73,75 @@ class WeekStudy {
 /// a 23-hour day in it cannot slide a block onto the wrong bar.
 final weekStudyProvider = Provider<WeekStudy>((ref) {
   final today = ref.watch(focusCalendarDateProvider);
-  final monday = DateTime(
-    today.year,
-    today.month,
-    today.day - (today.weekday - 1),
+  return studyWeekFrom(
+    DateTime(today.year, today.month, today.day - (today.weekday - 1)),
+    ref.watch(chartSessionsProvider),
+    ref.watch(subjectsProvider),
+    today: today,
   );
-  final next = DateTime(monday.year, monday.month, monday.day + 7);
-  final catalogue = {for (final s in ref.watch(subjectsProvider)) s.id: s};
+});
 
+/// The week that starts on [monday], drawn from [sessions]. Pass [today] for
+/// the week in progress, whose chart is sized by the days before it.
+WeekStudy studyWeekFrom(
+  DateTime monday,
+  Iterable<FocusSession> sessions,
+  Iterable<Subject> catalogue, {
+  DateTime? today,
+}) {
+  final next = DateTime(monday.year, monday.month, monday.day + 7);
   final days = List.generate(7, (_) => <String, int>{});
-  final totals = <String, int>{};
-  final labels = <String, String>{};
-  final recentStart = DateTime(
-    today.year,
-    today.month,
-    today.day - WeekStudy.recentDays,
-  );
+  final recentStart = today == null
+      ? null
+      : DateTime(today.year, today.month, today.day - WeekStudy.recentDays);
   final recent = <DateTime, int>{};
-  for (final session in ref.watch(chartSessionsProvider)) {
+  final inWeek = <FocusSession>[];
+  for (final session in sessions) {
     final at = session.startedAt;
     if (!session.completed || session.minutes <= 0) continue;
-    if (!at.isBefore(recentStart) && at.isBefore(today)) {
+    if (recentStart != null &&
+        !at.isBefore(recentStart) &&
+        at.isBefore(today!)) {
       final date = DateTime(at.year, at.month, at.day);
       recent[date] = (recent[date] ?? 0) + session.minutes;
     }
     if (at.isBefore(monday) || !at.isBefore(next)) continue;
-    final id = session.subjectId;
     final day = days[at.weekday - DateTime.monday];
-    day[id] = (day[id] ?? 0) + session.minutes;
+    day[session.subjectId] = (day[session.subjectId] ?? 0) + session.minutes;
+    inWeek.add(session);
+  }
+  return WeekStudy(
+    monday: monday,
+    days: days,
+    subjects: studySubjects(inWeek, catalogue),
+    recentPeak: recent.values.fold(0, (a, b) => a > b ? a : b),
+  );
+}
+
+/// The completed time in [sessions] by subject, busiest first.
+List<WeekSubject> studySubjects(
+  Iterable<FocusSession> sessions,
+  Iterable<Subject> catalogue,
+) {
+  final known = {for (final s in catalogue) s.id: s};
+  final totals = <String, int>{};
+  final labels = <String, String>{};
+  for (final session in sessions) {
+    if (!session.completed || session.minutes <= 0) continue;
+    final id = session.subjectId;
     totals[id] = (totals[id] ?? 0) + session.minutes;
     if (session.label.isNotEmpty) labels[id] ??= session.label;
   }
-
-  final subjects = [
+  return [
     for (final MapEntry(key: id, value: minutes) in totals.entries)
       WeekSubject(
         id: id,
         minutes: minutes,
-        name: catalogue[id]?.name ?? labels[id],
-        color: catalogue[id]?.color,
+        name: known[id]?.name ?? labels[id],
+        color: known[id]?.color,
       ),
   ]..sort((a, b) => b.minutes.compareTo(a.minutes));
-  return WeekStudy(
-    monday: monday,
-    days: days,
-    subjects: subjects,
-    recentPeak: recent.values.fold(0, (a, b) => a > b ? a : b),
-  );
-});
+}
 
 /// The top of the week chart's scale, in whole hours, for a busiest day of
 /// [busiestMinutes]: rounded up to an even number, two at least, so the
